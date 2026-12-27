@@ -11,8 +11,35 @@ interface StoreModalProps {
   userPhoto: string;
   currentFrame: string | null;
   currentEntry: string | null;
+  currentProfileCard?: string | null;
   onOpenWallet: () => void;
 }
+
+const parseExpiryDate = (val: any): Date | null => {
+  if (!val) return null;
+  if (typeof val?.toDate === 'function') {
+    try {
+      return val.toDate();
+    } catch (e) {
+      // ignore
+    }
+  }
+  if (val instanceof Date) return val;
+  if (typeof val === 'number') {
+    return new Date(val > 1e11 ? val : val * 1000);
+  }
+  if (typeof val === 'string') {
+    const d = new Date(val);
+    if (!isNaN(d.getTime())) return d;
+  }
+  if (typeof val?.seconds === 'number') {
+    return new Date(val.seconds * 1000);
+  }
+  if (typeof val?._seconds === 'number') {
+    return new Date(val._seconds * 1000);
+  }
+  return null;
+};
 
 export const StoreModal: React.FC<StoreModalProps> = ({ 
   isOpen, 
@@ -22,11 +49,12 @@ export const StoreModal: React.FC<StoreModalProps> = ({
   userPhoto, 
   currentFrame,
   currentEntry,
+  currentProfileCard,
   onOpenWallet 
 }) => {
   const { language, t } = useLanguage();
   const [storeTab, setStoreTab] = useState<'frames' | 'entries' | 'backgrounds' | 'my_bag'>('frames');
-  const [bagTab, setBagTab] = useState<'frames' | 'entries' | 'backgrounds'>('frames');
+  const [bagTab, setBagTab] = useState<'frames' | 'entries' | 'backgrounds' | 'profileCards'>('frames');
   const [isStoreLoading, setIsStoreLoading] = useState(true);
   const [storeItems, setStoreItems] = useState<{backgrounds: any[], frames: any[], entries: any[]}>({ backgrounds: [], frames: [], entries: [] });
   const [ownedItems, setOwnedItems] = useState<any[]>([]);
@@ -92,20 +120,60 @@ export const StoreModal: React.FC<StoreModalProps> = ({
   useEffect(() => {
     if (user && isOpen) {
        const q = query(collection(db, "users", user.uid, "inventory"), orderBy("purchasedAt", "desc"));
-       const unsub = onSnapshot(q, (snap) => {
+       const unsub = onSnapshot(q, async (snap) => {
          const now = new Date();
-         const items = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }))
-           .filter((item: any) => {
-             if (item.expiresAt) {
-               return item.expiresAt.toDate() > now;
+         const validItems: any[] = [];
+         const expiredDocIds: string[] = [];
+         let shouldResetEntry = false;
+         let shouldResetFrame = false;
+         let shouldResetProfileCard = false;
+
+         snap.docs.forEach(docSnap => {
+           const itemData = { id: docSnap.id, ...docSnap.data() } as any;
+           const expDate = parseExpiryDate(itemData.expiresAt);
+           if (expDate && expDate.getTime() <= now.getTime()) {
+             expiredDocIds.push(docSnap.id);
+             if (itemData.videoUrl && itemData.videoUrl === currentEntry) {
+               shouldResetEntry = true;
              }
-             return true;
-           });
-         setOwnedItems(items);
+             if (itemData.imageUrl && itemData.imageUrl === currentFrame) {
+               shouldResetFrame = true;
+             }
+             if (itemData.type === 'profileCard' && (itemData.imageUrl === currentProfileCard || itemData.videoUrl === currentProfileCard)) {
+               shouldResetProfileCard = true;
+             }
+           } else {
+             validItems.push(itemData);
+           }
+         });
+
+         // Delete expired items from Firestore so they are completely removed from account
+         for (const docId of expiredDocIds) {
+           try {
+             await deleteDoc(doc(db, "users", user.uid, "inventory", docId));
+           } catch (e) {
+             console.warn("Failed to delete expired inventory item:", docId, e);
+           }
+         }
+
+         // If active equipped item expired, reset user document field
+         if (shouldResetEntry || shouldResetFrame || shouldResetProfileCard) {
+           const userUpdates: any = {};
+           if (shouldResetEntry) userUpdates.currentEntry = null;
+           if (shouldResetFrame) userUpdates.currentFrame = null;
+           if (shouldResetProfileCard) userUpdates.currentProfileCard = null;
+           try {
+             await updateDoc(doc(db, "users", user.uid), userUpdates);
+           } catch (e) {
+             console.warn("Failed to reset equipped expired item:", e);
+           }
+         }
+
+         setOwnedItems(validItems);
        });
        return unsub;
     }
-  }, [user, isOpen]);
+  }, [user, isOpen, currentEntry, currentFrame, currentProfileCard]);
 
   const confirmPurchase = async () => {
     if (!user || !purchaseModalItem) return;
@@ -186,6 +254,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
       const updates: any = {};
       if (item.type === 'frame') updates.currentFrame = item.imageUrl;
       if (item.type === 'entry') updates.currentEntry = item.videoUrl;
+      if (item.type === 'profileCard') updates.currentProfileCard = item.imageUrl || item.videoUrl;
       
       if (item.type === 'background') {
         await updateDoc(doc(db, "users", user.uid, "inventory", item.id), { isEquipped: true });
@@ -200,12 +269,13 @@ export const StoreModal: React.FC<StoreModalProps> = ({
     }
   };
 
-  const handleRemoveItem = async (type: 'frame' | 'entry' | 'background', inventoryId?: string) => {
+  const handleRemoveItem = async (type: 'frame' | 'entry' | 'background' | 'profileCard', inventoryId?: string) => {
     if(!user) return;
     try {
       const updates: any = {};
       if (type === 'frame') updates.currentFrame = null;
       if (type === 'entry') updates.currentEntry = null;
+      if (type === 'profileCard') updates.currentProfileCard = null;
       
       if (type === 'background' && inventoryId) {
         await updateDoc(doc(db, "users", user.uid, "inventory", inventoryId), { isEquipped: false });
@@ -218,10 +288,43 @@ export const StoreModal: React.FC<StoreModalProps> = ({
     } catch(e) { console.error(e); }
   };
 
+  const handleDeleteItem = async (item: any) => {
+    if (!user || !item?.id) return;
+    const confirmDelete = window.confirm(t(
+      `هل أنت متأكد من رغبتك في إزالة "${item.name || 'العنصر'}" نهائياً من حسابك؟`,
+      `Are you sure you want to permanently delete "${item.name || 'this item'}" from your account?`
+    ));
+    if (!confirmDelete) return;
+
+    try {
+      await deleteDoc(doc(db, "users", user.uid, "inventory", item.id));
+
+      const updates: any = {};
+      if (item.type === 'entry' && (currentEntry === item.videoUrl || currentEntry === item.imageUrl)) {
+        updates.currentEntry = null;
+      }
+      if (item.type === 'frame' && currentFrame === item.imageUrl) {
+        updates.currentFrame = null;
+      }
+      if (item.type === 'profileCard' && (currentProfileCard === item.imageUrl || currentProfileCard === item.videoUrl)) {
+        updates.currentProfileCard = null;
+      }
+      if (Object.keys(updates).length > 0) {
+        await updateDoc(doc(db, "users", user.uid), updates);
+      }
+      setOwnedItems(prev => prev.filter(i => i.id !== item.id));
+      alert(t("تمت إزالة العنصر من حسابك بنجاح.", "Item successfully removed from your account."));
+    } catch (err) {
+      console.error("Error removing item:", err);
+      alert(t("حدث خطأ أثناء إزالة العنصر.", "An error occurred while removing the item."));
+    }
+  };
+
   const getRemainingDays = (expiresAt: any) => {
     if (!expiresAt) return null;
     const now = new Date();
-    const exp = expiresAt.toDate();
+    const exp = parseExpiryDate(expiresAt);
+    if (!exp) return null;
     const diff = exp.getTime() - now.getTime();
     const days = Math.ceil(diff / (1000 * 60 * 60 * 24));
     return days > 0 ? days : 0;
@@ -233,6 +336,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
     if (bagTab === 'frames') return item.type === 'frame';
     if (bagTab === 'entries') return item.type === 'entry';
     if (bagTab === 'backgrounds') return item.type === 'background';
+    if (bagTab === 'profileCards') return item.type === 'profileCard';
     return false;
   });
 
@@ -281,10 +385,11 @@ export const StoreModal: React.FC<StoreModalProps> = ({
           <>
             {storeTab === 'my_bag' && (
               <div className="h-full animate-in fade-in flex flex-col">
-                  <div className="flex gap-2 mb-6 p-1 bg-white/5 rounded-2xl border border-white/5 flex-shrink-0">
+                  <div className="flex gap-1.5 mb-4 p-1 bg-white/5 rounded-2xl border border-white/5 flex-shrink-0">
                      <button onClick={() => setBagTab('frames')} className={`flex-1 py-3 text-[10px] font-black rounded-xl transition-all ${bagTab === 'frames' ? 'bg-purple-600/30 text-white shadow-lg border border-purple-500/20' : 'text-white/30'}`}>{t("إطارات", "Frames")}</button>
                      <button onClick={() => setBagTab('entries')} className={`flex-1 py-3 text-[10px] font-black rounded-xl transition-all ${bagTab === 'entries' ? 'bg-purple-600/30 text-white shadow-lg border border-purple-500/20' : 'text-white/30'}`}>{t("دخوليات", "Entrances")}</button>
                      <button onClick={() => setBagTab('backgrounds')} className={`flex-1 py-3 text-[10px] font-black rounded-xl transition-all ${bagTab === 'backgrounds' ? 'bg-purple-600/30 text-white shadow-lg border border-purple-500/20' : 'text-white/30'}`}>{t("خلفيات", "Backgrounds")}</button>
+                     <button onClick={() => setBagTab('profileCards')} className={`flex-1 py-3 text-[10px] font-black rounded-xl transition-all ${bagTab === 'profileCards' ? 'bg-purple-600/30 text-white shadow-lg border border-purple-500/20' : 'text-white/30'}`}>{t("بطاقات الملف", "Profile Cards")}</button>
                   </div>
 
                   {filteredBagItems.length === 0 ? (
@@ -297,13 +402,16 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                       {filteredBagItems.map((item) => {
                          const isWorn = 
                            item.type === 'frame' ? currentFrame === item.imageUrl : 
-                           item.type === 'entry' ? currentEntry === item.videoUrl : 
+                           item.type === 'entry' ? (currentEntry === item.videoUrl || currentEntry === item.imageUrl) : 
+                           item.type === 'profileCard' ? (currentProfileCard === item.imageUrl || currentProfileCard === item.videoUrl) :
                            item.isEquipped;
                          const remainingDays = getRemainingDays(item.expiresAt);
+                         const isExpired = remainingDays === 0;
                          
                          const mediaContainerClass = 
                            item.type === 'frame' ? 'w-16 h-16' : 
                            item.type === 'background' ? 'w-full aspect-[9/16]' : 
+                           item.type === 'profileCard' ? 'w-full aspect-video rounded-xl overflow-hidden' :
                            'w-full aspect-square';
 
                          return (
@@ -318,6 +426,12 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                                 </>
                               ) : item.type === 'background' && isVideoUrl(item.imageUrl || item.videoUrl || '') ? (
                                 <video src={item.imageUrl || item.videoUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" />
+                              ) : item.type === 'profileCard' ? (
+                                isVideoUrl(item.imageUrl || item.videoUrl || '') ? (
+                                  <video src={item.imageUrl || item.videoUrl} autoPlay loop muted playsInline className="w-full h-full object-fill rounded-lg" />
+                                ) : (
+                                  <img src={item.imageUrl || item.videoUrl} className="w-full h-full object-fill rounded-lg" alt="Profile Card" />
+                                )
                               ) : (
                                 <img src={item.type === 'entry' ? (item.previewImage || "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%232e1a4a'/><path d='M30 40l40 10-40 10z' fill='%23ffffff' fill-opacity='0.4'/></svg>") : item.imageUrl} className="w-full h-full object-cover" alt="media" />
                               )}
@@ -329,14 +443,35 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                             </div>
                             <div className="w-full text-center space-y-1">
                               <span className="text-[11px] font-black text-white truncate block">{t(item.name)}</span>
-                              <span className="text-[9px] font-black text-purple-400/60 uppercase">{t("متبقي: ", "Remaining: ") + remainingDays + " " + t("يوم", "days")}</span>
+                              {isExpired ? (
+                                <span className="inline-block text-[9px] font-black text-rose-400 bg-rose-500/20 px-2 py-0.5 rounded-full border border-rose-500/30">
+                                  {t("منتهية الصلاحية", "Expired")}
+                                </span>
+                              ) : (
+                                <span className="text-[9px] font-black text-purple-400/60 uppercase">
+                                  {t("متبقي: ", "Remaining: ") + remainingDays + " " + t("يوم", "days")}
+                                </span>
+                              )}
                             </div>
-                            <button 
-                              onClick={() => isWorn ? handleRemoveItem(item.type, item.id) : handleWearItem(item)}
-                              className={`w-full py-2.5 rounded-xl text-[10px] font-black active:scale-95 transition-all border backdrop-blur-md ${isWorn ? 'bg-red-500/15 text-red-400 border-red-500/25 shadow-sm' : 'bg-purple-600/15 text-purple-300 border-purple-500/25 shadow-sm'}`}
-                            >
-                              {isWorn ? t('خلع', 'Unequip') : t('ارتداء', 'Equip')}
-                            </button>
+
+                            <div className="w-full flex gap-1.5">
+                              {isExpired ? (
+                                <button
+                                  onClick={() => handleDeleteItem(item)}
+                                  className="w-full py-2.5 rounded-xl text-[10px] font-black active:scale-95 transition-all border border-red-500/40 bg-red-500/20 text-red-300 shadow-sm flex items-center justify-center gap-1.5"
+                                >
+                                  <i className="fas fa-trash-alt text-[10px]"></i>
+                                  <span>{t("إزالة من الحساب", "Remove from account")}</span>
+                                </button>
+                              ) : (
+                                <button 
+                                  onClick={() => isWorn ? handleRemoveItem(item.type, item.id) : handleWearItem(item)}
+                                  className={`w-full py-2.5 rounded-xl text-[10px] font-black active:scale-95 transition-all border backdrop-blur-md ${isWorn ? 'bg-red-500/15 text-red-400 border-red-500/25 shadow-sm' : 'bg-purple-600/15 text-purple-300 border-purple-500/25 shadow-sm'}`}
+                                >
+                                  {isWorn ? t('خلع', 'Unequip') : t('ارتداء', 'Equip')}
+                                </button>
+                              )}
+                            </div>
                           </div>
                          );
                       })}

@@ -2237,6 +2237,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         userPhoto={currentActiveAvatar}
         currentFrame={liveUserData?.currentFrame || null}
         currentEntry={liveUserData?.currentEntry || null}
+        currentProfileCard={liveUserData?.currentProfileCard || null}
         onOpenWallet={() => {
           setIsStoreOpen(false);
           setIsWalletOpen(true);
