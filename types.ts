@@ -1,13 +1,4 @@
 
-export interface ChatBubbleConfig {
-  imageUrl: string;
-  textColor?: string;
-  padX?: number;
-  padY?: number;
-  sliceMode?: 'stretch' | 'nineSlice';
-  slicePercent?: number;
-}
-
 export interface User {
   id: string;
   name: string;
@@ -22,8 +13,6 @@ export interface User {
   wealthLevel?: number;
   hasSecretClub?: boolean;
   secretClubPassword?: string;
-  currentChatBubble?: string | null;
-  currentChatBubbleConfig?: ChatBubbleConfig | null;
 }
 
 export interface Room {
@@ -53,9 +42,6 @@ export interface ChatMessage {
   giftName?: string;
   image?: string; // Support for GIF emojis
   userAvatar?: string;
-  isVerified?: boolean;
-  chatBubble?: string | null;
-  chatBubbleConfig?: ChatBubbleConfig | null;
 }
 
 // Added Artifact interface used by ArtifactCard component

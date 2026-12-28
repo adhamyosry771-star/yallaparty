@@ -416,7 +416,6 @@ const App: React.FC = () => {
       const userDocRef = doc(db, "users", user.uid);
       const activeEntryUrls = new Set<string>();
       const activeProfileCardUrls = new Set<string>();
-      const activeChatBubbleUrls = new Set<string>();
 
       for (const itemDoc of snap.docs) {
         const item = itemDoc.data();
@@ -426,8 +425,8 @@ const App: React.FC = () => {
         const isExpired = expiration ? expiration < now : false;
 
         if (isExpired) {
-          const itemTypeLabel = item.type === 'frame' ? t('الإطار', 'Frame') : item.type === 'entry' ? t('الدخولية', 'Entrance') : item.type === 'profileCard' ? t('بطاقة الملف', 'Profile Card') : item.type === 'chatBubble' ? t('فقاعة الدردشة', 'Chat Bubble') : t('الخلفية', 'Background');
-          const itemIcon = item.type === 'frame' ? 'fa-id-badge' : item.type === 'entry' ? 'fa-door-open' : item.type === 'profileCard' ? 'fa-id-card' : item.type === 'chatBubble' ? 'fa-comment-dots' : 'fa-image';
+          const itemTypeLabel = item.type === 'frame' ? t('الإطار', 'Frame') : item.type === 'entry' ? t('الدخولية', 'Entrance') : item.type === 'profileCard' ? t('بطاقة الملف', 'Profile Card') : t('الخلفية', 'Background');
+          const itemIcon = item.type === 'frame' ? 'fa-id-badge' : item.type === 'entry' ? 'fa-door-open' : item.type === 'profileCard' ? 'fa-id-card' : 'fa-image';
 
           if (!processedExpirations.current.has(itemId)) {
             processedExpirations.current.add(itemId);
@@ -453,10 +452,6 @@ const App: React.FC = () => {
             }
             if (item.type === 'profileCard' && (userData?.currentProfileCard === item.imageUrl || userData?.currentProfileCard === item.videoUrl)) {
               updates.currentProfileCard = null;
-            }
-            if (item.type === 'chatBubble' && userData?.currentChatBubble === item.imageUrl) {
-              updates.currentChatBubble = null;
-              updates.currentChatBubbleConfig = null;
             }
             if (item.type === 'background') {
               try {
@@ -502,9 +497,6 @@ const App: React.FC = () => {
             if (item.imageUrl) activeProfileCardUrls.add(item.imageUrl);
             if (item.videoUrl) activeProfileCardUrls.add(item.videoUrl);
           }
-          if (item.type === 'chatBubble') {
-            if (item.imageUrl) activeChatBubbleUrls.add(item.imageUrl);
-          }
         }
       }
 
@@ -523,15 +515,6 @@ const App: React.FC = () => {
           await updateDoc(userDocRef, { currentProfileCard: null });
         } catch (err) {
           console.error("Error unsetting orphaned currentProfileCard:", err);
-        }
-      }
-
-      // Proactively verify currentChatBubble integrity on user doc:
-      if (userData?.currentChatBubble && !activeChatBubbleUrls.has(userData.currentChatBubble)) {
-        try {
-          await updateDoc(userDocRef, { currentChatBubble: null, currentChatBubbleConfig: null });
-        } catch (err) {
-          console.error("Error unsetting orphaned currentChatBubble:", err);
         }
       }
     });
