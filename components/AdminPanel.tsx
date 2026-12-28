@@ -7,6 +7,7 @@ import {
   collectionGroup, where, getDocs, getDoc, Timestamp, startAt, endAt
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import CPAdmin from './CPAdmin';
+import { ChatBubbleFrame } from './ChatBubbleFrame';
 
 import { useLanguage } from '../LanguageContext';
 
@@ -187,11 +188,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
   const [giftCategory, setGiftCategory] = useState('normal');
 
   // Grant States
-  const [grantType, setGrantType] = useState<'frame' | 'entry' | 'background' | 'profileCard'>('frame');
+  const [grantType, setGrantType] = useState<'frame' | 'entry' | 'background' | 'profileCard' | 'chatBubble'>('frame');
   const [grantName, setGrantName] = useState('');
   const [grantUrl, setGrantUrl] = useState('');
   const [grantPreview, setGrantPreview] = useState<string | null>(null);
   const [grantDuration, setGrantDuration] = useState('7');
+  const [bubbleTextColor, setBubbleTextColor] = useState('#FFFFFF');
+  const [bubblePadX, setBubblePadX] = useState(18);
+  const [bubblePadY, setBubblePadY] = useState(10);
+  const [bubbleSliceMode, setBubbleSliceMode] = useState<'stretch' | 'nineSlice'>('stretch');
+  const [bubbleSlicePercent, setBubbleSlicePercent] = useState(28);
 
   // Grant Animated Avatar States
   const [animatedUrl, setAnimatedUrl] = useState('');
@@ -199,7 +205,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
   // Room Cover State
   const [animatedRoomCoverUrl, setAnimatedRoomCoverUrl] = useState('');
 
-  const [storeSection, setStoreSection] = useState<'frames' | 'entries' | 'backgrounds'>('frames');
+  const [storeSection, setStoreSection] = useState<'frames' | 'entries' | 'chatBubbles' | 'backgrounds'>('frames');
   
   const [frameName, setFrameName] = useState('');
   const [frameUrl, setFrameUrl] = useState('');
@@ -213,6 +219,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
   const [entryPrice, setEntryPrice] = useState('');
   const [entryDuration, setEntryDuration] = useState('7');
   const [storeEntries, setStoreEntries] = useState<any[]>([]);
+
+  const [storeBubbleName, setStoreBubbleName] = useState('');
+  const [storeBubbleUrl, setStoreBubbleUrl] = useState('');
+  const [storeBubblePrice, setStoreBubblePrice] = useState('');
+  const [storeBubbleDuration, setStoreBubbleDuration] = useState('7');
+  const [storeBubbleTextColor, setStoreBubbleTextColor] = useState('#FFFFFF');
+  const [storeBubblePadX, setStoreBubblePadX] = useState(18);
+  const [storeBubblePadY, setStoreBubblePadY] = useState(10);
+  const [storeBubbleSliceMode, setStoreBubbleSliceMode] = useState<'stretch' | 'nineSlice'>('stretch');
+  const [storeBubbleSlicePercent, setStoreBubbleSlicePercent] = useState(28);
+  const [storeChatBubbles, setStoreChatBubbles] = useState<any[]>([]);
 
   const [storeBgName, setStoreBgName] = useState('');
   const [storeBgImage, setStoreBgImage] = useState<string | null>(null);
@@ -306,6 +323,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
 
     const unsubStoreEntries = onSnapshot(query(collection(db, "storeEntries"), orderBy("createdAt", "desc")), (snap) => {
       setStoreEntries(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+    });
+
+    const unsubStoreBubbles = onSnapshot(query(collection(db, "storeChatBubbles"), orderBy("createdAt", "desc")), (snap) => {
+      setStoreChatBubbles(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
     });
 
     const unsubStoreBgs = onSnapshot(query(collection(db, "storeBackgrounds"), orderBy("createdAt", "desc")), (snap) => {
@@ -428,7 +449,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
     });
 
     return () => {
-      unsubUsers(); unsubNews(); unsubBanners(); unsubBanners2(); unsubSecretClubBanners(); unsubSecretClubBanners2(); unsubBgs(); unsubRooms(); unsubDesign(); unsubOfficialMsgs(); unsubAppearance(); unsubStoreFrames(); unsubStoreEntries(); unsubStoreBgs(); unsubEmojis(); unsubGifts(); unsubSupport();
+      unsubUsers(); unsubNews(); unsubBanners(); unsubBanners2(); unsubSecretClubBanners(); unsubSecretClubBanners2(); unsubBgs(); unsubRooms(); unsubDesign(); unsubOfficialMsgs(); unsubAppearance(); unsubStoreFrames(); unsubStoreEntries(); unsubStoreBubbles(); unsubStoreBgs(); unsubEmojis(); unsubGifts(); unsubSupport();
       unsubFruitsSettings(); unsubFruitsActiveBets(); unsubFruitsPlayers(); unsubReports(); unsubDefaultImages(); unsubAgencyDesign(); unsubCarnival();
       unsubCarnivalCodes();
     };
@@ -573,7 +594,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
     }
   };
 
-  const handleRemoveInventoryItem = async (itemId: string, itemUrl: string, itemType: 'frame' | 'entry' | 'background' | 'profileCard') => {
+  const handleRemoveInventoryItem = async (itemId: string, itemUrl: string, itemType: 'frame' | 'entry' | 'background' | 'profileCard' | 'chatBubble') => {
     if (!showGrantPopup) return;
     if (confirm("هل تريد حذف هذا العنصر من حقيبة المستخدم؟")) {
       try {
@@ -588,6 +609,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
           if (itemType === 'frame' && userData.currentFrame === itemUrl) updates.currentFrame = null;
           if (itemType === 'entry' && userData.currentEntry === itemUrl) updates.currentEntry = null;
           if (itemType === 'profileCard' && (userData.currentProfileCard === itemUrl || userData.currentProfileCard)) updates.currentProfileCard = null;
+          if (itemType === 'chatBubble' && userData.currentChatBubble === itemUrl) {
+            updates.currentChatBubble = null;
+            updates.currentChatBubbleConfig = null;
+          }
           
           if (itemType === 'background') {
             try {
@@ -628,7 +653,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
     }
   };
 
-  const cleanupInventoryAndUsers = async (itemId: string, type: 'frame' | 'entry' | 'background' | 'profileCard', itemUrl: string) => {
+  const cleanupInventoryAndUsers = async (itemId: string, type: 'frame' | 'entry' | 'background' | 'profileCard' | 'chatBubble', itemUrl: string) => {
     try {
       let defaultBgUrl: string | null = null;
       if (type === 'background') {
@@ -672,6 +697,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
             }
             if (type === 'profileCard' && userData.currentProfileCard === itemUrl) {
               updates.currentProfileCard = null;
+            }
+            if (type === 'chatBubble' && userData.currentChatBubble === itemUrl) {
+              updates.currentChatBubble = null;
+              updates.currentChatBubbleConfig = null;
             }
             if (type === 'background' && userData.currentRoomBackground === itemUrl) {
               updates.currentRoomBackground = defaultBgUrl;
@@ -735,9 +764,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
         type: grantType,
         purchasedAt: serverTimestamp(),
         expiresAt: Timestamp.fromDate(expiresAt),
-        isEquipped: grantType === 'background' || grantType === 'profileCard',
+        isEquipped: grantType === 'background' || grantType === 'profileCard' || grantType === 'chatBubble',
         grantedByAdmin: true
       };
+
+      const cleanBubbleConfig = grantType === 'chatBubble' ? {
+        imageUrl: grantUrl.trim(),
+        textColor: bubbleTextColor || '#FFFFFF',
+        padX: bubblePadX,
+        padY: bubblePadY,
+        sliceMode: bubbleSliceMode,
+        slicePercent: bubbleSlicePercent
+      } : null;
 
       if (grantType === 'frame') {
         itemData.imageUrl = grantUrl;
@@ -753,6 +791,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
         if (isVideoUrl(grantUrl)) {
           itemData.videoUrl = grantUrl;
         }
+      } else if (grantType === 'chatBubble') {
+        itemData.imageUrl = grantUrl.trim();
+        itemData.bubbleConfig = cleanBubbleConfig;
       } else {
         itemData.videoUrl = grantUrl;
         itemData.previewImage = grantPreview;
@@ -760,10 +801,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
 
       await addDoc(collection(db, "users", showGrantPopup, "inventory"), itemData);
 
-      // Auto-equip profileCard immediately on the user document
+      // Auto-equip profileCard or chatBubble immediately on the user document
       if (grantType === 'profileCard') {
         await updateDoc(doc(db, "users", showGrantPopup), {
           currentProfileCard: grantUrl
+        });
+      } else if (grantType === 'chatBubble' && cleanBubbleConfig) {
+        await updateDoc(doc(db, "users", showGrantPopup), {
+          currentChatBubble: grantUrl.trim(),
+          currentChatBubbleConfig: cleanBubbleConfig
         });
       }
       
@@ -775,14 +821,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
             ? `لقد منحتك الإدارة خلفية غرفة مخصصة باسم "${grantName}" لمدة ${grantDuration} أيام. تفقدها الآن في إعدادات الغرفة!`
             : grantType === 'profileCard'
               ? `لقد منحتك الإدارة بطاقة ملف شخصي مميزة لحواف الملف الداخلي باسم "${grantName}" لمدة ${grantDuration} أيام. تظهر الآن في الغرفة الصوتية!`
-              : `لقد منحتك الإدارة دخولية مميزة باسم "${grantName}" لمدة ${grantDuration} أيام. تفقدها الآن في إعدادات المتجر!`,
-        icon: grantType === 'frame' ? 'fa-id-badge' : grantType === 'background' ? 'fa-image' : grantType === 'profileCard' ? 'fa-id-card' : 'fa-door-open',
+              : grantType === 'chatBubble'
+                ? `لقد منحتك الإدارة فقاعة دردشة مميزة باسم "${grantName}" لمدة ${grantDuration} أيام. تم تفعيلها تلقائياً على رسائلك في الغرف الصوتية!`
+                : `لقد منحتك الإدارة دخولية مميزة باسم "${grantName}" لمدة ${grantDuration} أيام. تفقدها الآن في إعدادات المتجر!`,
+        icon: grantType === 'frame' ? 'fa-id-badge' : grantType === 'background' ? 'fa-image' : grantType === 'profileCard' ? 'fa-id-card' : grantType === 'chatBubble' ? 'fa-comment-dots' : 'fa-door-open',
         createdAt: serverTimestamp()
       });
 
       setGrantName('');
       setGrantUrl('');
       setGrantPreview(null);
+      setBubbleTextColor('#FFFFFF');
+      setBubblePadX(18);
+      setBubblePadY(10);
+      setBubbleSliceMode('stretch');
+      setBubbleSlicePercent(28);
       alert("تم منح العنصر للمستخدم بنجاح");
       setShowGrantPopup(null);
     } catch (e) {
@@ -918,6 +971,50 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
       setStoreBgPrice('');
       setStoreBgDuration('7');
       alert("تم نشر الخلفية في المتجر بنجاح");
+    } catch (e) {
+      alert("حدث خطأ أثناء النشر");
+    } finally {
+      setIsPublishing(false);
+    }
+  };
+
+  const handlePublishStoreBubble = async () => {
+    const cleanName = storeBubbleName.trim();
+    const cleanUrl = storeBubbleUrl.trim();
+    if (!cleanName || !cleanUrl || !storeBubblePrice || !storeBubbleDuration) {
+      return alert("يرجى ملأ كافة البيانات");
+    }
+    if (!/^(https?:\/\/|data:image\/)/i.test(cleanUrl)) {
+      return alert("يرجى إدخال رابط صورة صحيح (يبدأ بـ http أو https)");
+    }
+    setIsPublishing(true);
+    try {
+      const bubbleConfig = {
+        imageUrl: cleanUrl,
+        textColor: storeBubbleTextColor || '#FFFFFF',
+        padX: storeBubblePadX,
+        padY: storeBubblePadY,
+        sliceMode: storeBubbleSliceMode,
+        slicePercent: storeBubbleSlicePercent
+      };
+      await addDoc(collection(db, "storeChatBubbles"), {
+        name: cleanName,
+        imageUrl: cleanUrl,
+        bubbleConfig,
+        price: parseInt(storeBubblePrice),
+        durationDays: parseInt(storeBubbleDuration),
+        createdAt: serverTimestamp()
+      });
+      setStoreBubbleName('');
+      setStoreBubbleUrl('');
+      setStoreBubblePrice('');
+      setStoreBubbleDuration('7');
+      setStoreBubbleTextColor('#FFFFFF');
+      setStoreBubblePadX(18);
+      setStoreBubblePadY(10);
+      setStoreBubbleSliceMode('stretch');
+      setStoreBubbleSlicePercent(28);
+      alert("تم نشر فقاعة الدردشة في المتجر بنجاح");
     } catch (e) {
       alert("حدث خطأ أثناء النشر");
     } finally {
@@ -2984,16 +3081,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
               </div>
             </div>
 
-            <div className="flex gap-2 p-1 bg-white/5 rounded-2xl border border-white/5">
+            <div className="flex gap-1.5 p-1 bg-white/5 rounded-2xl border border-white/5 overflow-x-auto scrollbar-hide">
               {[
                 {id: 'frames', label: 'الإطارات', icon: 'fa-id-badge'},
                 {id: 'entries', label: 'الدخوليات', icon: 'fa-door-open'},
-                {id: 'backgrounds', label: 'الخلفيات'}
+                {id: 'chatBubbles', label: 'الفقاعات', icon: 'fa-comment-dots'},
+                {id: 'backgrounds', label: 'الخلفيات', icon: 'fa-image'}
               ].map(sec => (
                 <button 
                   key={sec.id}
                   onClick={() => setStoreSection(sec.id as any)}
-                  className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-[10px] font-black transition-all ${storeSection === sec.id ? 'bg-purple-600 text-white shadow-lg' : 'text-white/30'}`}
+                  className={`flex-1 min-w-[68px] flex items-center justify-center gap-1.5 py-3 px-2 rounded-xl text-[10px] font-black transition-all whitespace-nowrap ${storeSection === sec.id ? 'bg-purple-600 text-white shadow-lg' : 'text-white/30'}`}
                 >
                   <i className={`fas ${sec.icon}`}></i>
                   <span>{sec.label}</span>
@@ -3175,6 +3273,182 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
                               }
                             } 
                           }} className="absolute top-2 right-2 w-8 h-8 rounded-xl bg-red-600/80 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all shadow-lg active:scale-90">
+                          <i className="fas fa-trash-alt text-[10px]"></i>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {storeSection === 'chatBubbles' && (
+              <div className="space-y-6 animate-in fade-in">
+                <div className="bg-white/5 p-6 rounded-[2.5rem] border border-white/10 space-y-5 shadow-2xl">
+                  <h4 className="text-xs font-black text-white flex items-center gap-2 mb-1">
+                    <i className="fas fa-plus-circle text-purple-400"></i>
+                    إضافة فقاعة دردشة جديدة للمتجر
+                  </h4>
+
+                  <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-black text-purple-400/60 uppercase mr-2 tracking-widest">اسم فقاعة الدردشة</label>
+                      <input
+                        type="text"
+                        value={storeBubbleName}
+                        onChange={e => setStoreBubbleName(e.target.value)}
+                        placeholder="مثلاً: فقاعة ذهبية فاخرة..."
+                        className="w-full bg-white/5 border border-white/10 py-3.5 px-5 rounded-2xl text-xs text-white outline-none focus:border-purple-500/40 shadow-inner"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-black text-purple-400/60 uppercase mr-2 tracking-widest">رابط تصميم الفقاعة (PNG/APNG/GIF/WebP)</label>
+                      <input
+                        type="text"
+                        value={storeBubbleUrl}
+                        onChange={e => setStoreBubbleUrl(e.target.value)}
+                        placeholder="https://... رابط فقاعة تتمدد مع الرسالة"
+                        dir="ltr"
+                        className="w-full bg-white/5 border border-white/10 py-3.5 px-5 rounded-2xl text-[10px] text-white outline-none font-mono focus:border-purple-500/40 shadow-inner"
+                      />
+                    </div>
+
+                    <div className="space-y-3 bg-white/5 border border-white/10 rounded-2xl p-3">
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setStoreBubbleSliceMode('stretch')}
+                          className={`py-2 rounded-xl text-[9px] font-black border transition-all ${storeBubbleSliceMode === 'stretch' ? 'bg-purple-600/40 text-white border-purple-400/60' : 'bg-black/20 text-white/40 border-white/10'}`}
+                        >
+                          تمدد كامل (APNG/GIF)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setStoreBubbleSliceMode('nineSlice')}
+                          className={`py-2 rounded-xl text-[9px] font-black border transition-all ${storeBubbleSliceMode === 'nineSlice' ? 'bg-purple-600/40 text-white border-purple-400/60' : 'bg-black/20 text-white/40 border-white/10'}`}
+                        >
+                          حواف ثابتة (9-Slice)
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-1">
+                          <label className="text-[8px] font-black text-white/50 block">هامش أفقي: {storeBubblePadX}px</label>
+                          <input type="range" min={6} max={38} value={storeBubblePadX} onChange={e => setStoreBubblePadX(Number(e.target.value))} className="w-full accent-purple-500" />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[8px] font-black text-white/50 block">هامش عمودي: {storeBubblePadY}px</label>
+                          <input type="range" min={4} max={28} value={storeBubblePadY} onChange={e => setStoreBubblePadY(Number(e.target.value))} className="w-full accent-purple-500" />
+                        </div>
+                      </div>
+
+                      {storeBubbleSliceMode === 'nineSlice' && (
+                        <div className="space-y-1">
+                          <label className="text-[8px] font-black text-white/50 block">قص الحواف (9-Slice): {storeBubbleSlicePercent}%</label>
+                          <input type="range" min={10} max={45} value={storeBubbleSlicePercent} onChange={e => setStoreBubbleSlicePercent(Number(e.target.value))} className="w-full accent-amber-500" />
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[8px] font-black text-white/50">لون النص</label>
+                        <div className="flex items-center gap-1.5">
+                          {['#FFFFFF', '#FDE047', '#F9A8D4', '#67E8F9', '#111827'].map(c => (
+                            <button
+                              key={c}
+                              type="button"
+                              onClick={() => setStoreBubbleTextColor(c)}
+                              className={`w-5 h-5 rounded-full border ${storeBubbleTextColor === c ? 'border-purple-400 scale-110' : 'border-white/20'}`}
+                              style={{ backgroundColor: c }}
+                            />
+                          ))}
+                          <input type="color" value={storeBubbleTextColor} onChange={e => setStoreBubbleTextColor(e.target.value)} className="w-6 h-5 rounded bg-transparent border-0 cursor-pointer" />
+                        </div>
+                      </div>
+
+                      {storeBubbleUrl.trim() && (
+                        <div className="space-y-2 pt-2 border-t border-white/10" dir="rtl">
+                          <span className="text-[8px] font-black text-purple-300/70 block">معاينة التمدد المباشر (رسالة قصيرة + طويلة):</span>
+                          <div className="flex flex-col items-start gap-2 bg-black/40 p-2.5 rounded-xl">
+                            <ChatBubbleFrame
+                              imageUrl={storeBubbleUrl.trim()}
+                              config={{
+                                imageUrl: storeBubbleUrl.trim(),
+                                textColor: storeBubbleTextColor,
+                                padX: storeBubblePadX,
+                                padY: storeBubblePadY,
+                                sliceMode: storeBubbleSliceMode,
+                                slicePercent: storeBubbleSlicePercent
+                              }}
+                            >
+                              <span className="text-[11px] leading-tight block">هلا والله</span>
+                            </ChatBubbleFrame>
+                            <ChatBubbleFrame
+                              imageUrl={storeBubbleUrl.trim()}
+                              config={{
+                                imageUrl: storeBubbleUrl.trim(),
+                                textColor: storeBubbleTextColor,
+                                padX: storeBubblePadX,
+                                padY: storeBubblePadY,
+                                sliceMode: storeBubbleSliceMode,
+                                slicePercent: storeBubbleSlicePercent
+                              }}
+                            >
+                              <span className="text-[11px] leading-relaxed block">دي رسالة طويلة متعددة الأسطر عشان تشوف كيف الفقاعة بتتمدد مع عرض وطول الكلام بالضبط!</span>
+                            </ChatBubbleFrame>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label className="text-[10px] font-black text-purple-400/60 uppercase mr-2 tracking-widest">سعر الفقاعة</label>
+                        <input type="number" value={storeBubblePrice} onChange={e => setStoreBubblePrice(e.target.value)} placeholder="15000" className="w-full bg-white/5 border border-white/10 py-3.5 px-4 rounded-2xl text-xs text-white outline-none focus:border-purple-500/40 shadow-inner" />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-[10px] font-black text-purple-400/60 uppercase mr-2 tracking-widest">المدة (بالأيام)</label>
+                        <input type="number" value={storeBubbleDuration} onChange={e => setStoreBubbleDuration(e.target.value)} placeholder="7" className="w-full bg-white/5 border border-white/10 py-3.5 px-4 rounded-2xl text-xs text-white outline-none focus:border-purple-500/40 shadow-inner" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <button onClick={handlePublishStoreBubble} disabled={isPublishing} className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 py-4 rounded-2xl font-black text-xs text-white shadow-xl active:scale-95 transition-all border border-white/10 flex items-center justify-center gap-3">
+                    {isPublishing ? <i className="fas fa-spinner animate-spin"></i> : <><i className="fas fa-rocket"></i><span>نشر الفقاعة الآن</span></>}
+                  </button>
+                </div>
+
+                <div className="space-y-4">
+                  <p className="text-[10px] font-black text-purple-400 uppercase tracking-widest px-1">فقاعات المتجر الحالية ({storeChatBubbles.length})</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    {storeChatBubbles.map(bubble => (
+                      <div key={bubble.id} className="bg-white/5 p-3 rounded-3xl border border-white/5 flex flex-col items-center gap-2 relative group overflow-hidden shadow-xl">
+                        <div className="w-full min-h-[70px] rounded-2xl bg-black/30 flex items-center justify-center p-2 overflow-hidden">
+                          <ChatBubbleFrame imageUrl={bubble.imageUrl || ''} config={bubble.bubbleConfig || null}>
+                            <span className="text-[10px] font-bold whitespace-nowrap">مرحباً</span>
+                          </ChatBubbleFrame>
+                        </div>
+                        <p className="text-[11px] font-black text-white truncate w-full text-center">{bubble.name}</p>
+                        <div className="flex items-center justify-center gap-1">
+                          <span className="text-[10px] font-black text-yellow-500">{(bubble.price || 0).toLocaleString('en-US')}</span>
+                          <i className="fas fa-coins text-[8px] text-yellow-500"></i>
+                        </div>
+                        <span className="text-[8px] font-bold text-white/30">{bubble.durationDays || 7} أيام</span>
+                        <button
+                          onClick={async () => {
+                            if (confirm("هل تريد حذف هذه الفقاعة من المتجر؟")) {
+                              try {
+                                await cleanupInventoryAndUsers(bubble.id, 'chatBubble', bubble.imageUrl);
+                                await deleteDoc(doc(db, "storeChatBubbles", bubble.id));
+                                alert("تم الحذف بنجاح.");
+                              } catch (e: any) {
+                                console.error("Error deleting store chat bubble:", e);
+                                alert("حدث خطأ أثناء الحذف: " + (e.message || e));
+                              }
+                            }
+                          }}
+                          className="absolute top-2 right-2 w-8 h-8 rounded-xl bg-red-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all shadow-lg active:scale-90"
+                        >
                           <i className="fas fa-trash-alt text-[10px]"></i>
                         </button>
                       </div>
@@ -5573,17 +5847,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
             <h4 className="text-sm font-black text-white text-center">منح عنصر مخصص للمستخدم</h4>
             
             <div className="space-y-4">
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-3 gap-1.5">
                 {[
                   { id: 'frame', label: 'إطار' },
                   { id: 'entry', label: 'دخولية' },
                   { id: 'background', label: 'خلفية' },
-                  { id: 'profileCard', label: 'بطاقة ملف' }
+                  { id: 'profileCard', label: 'بطاقة ملف' },
+                  { id: 'chatBubble', label: 'فقاعة دردشة' }
                 ].map((t) => (
                   <button 
                     key={t.id} 
                     onClick={() => setGrantType(t.id as any)} 
-                    className={`py-2 rounded-xl text-[10px] font-black transition-all border ${grantType === t.id ? 'bg-purple-600 text-white border-purple-500 shadow-md' : 'bg-white/5 text-white/40 border-white/10 hover:bg-white/10'}`}
+                    className={`py-2 rounded-xl text-[10px] font-black transition-all border ${t.id === 'chatBubble' ? 'col-span-2' : ''} ${grantType === t.id ? 'bg-purple-600 text-white border-purple-500 shadow-md' : 'bg-white/5 text-white/40 border-white/10 hover:bg-white/10'}`}
                   >
                     {t.label}
                   </button>
@@ -5592,29 +5867,119 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
 
               <div className="space-y-1.5">
                 <label className="text-[9px] font-black text-purple-400/60 uppercase mr-1">
-                  {grantType === 'profileCard' ? 'اسم بطاقة الملف' : 'اسم العنصر'}
+                  {grantType === 'profileCard' ? 'اسم بطاقة الملف' : grantType === 'chatBubble' ? 'اسم فقاعة الدردشة' : 'اسم العنصر'}
                 </label>
                 <input 
                   type="text" 
                   value={grantName} 
                   onChange={e => setGrantName(e.target.value)} 
-                  placeholder={grantType === 'profileCard' ? "مثلاً: تصميم نيون ملكي..." : "مثلاً: التاج الملكي..."} 
+                  placeholder={grantType === 'profileCard' ? "مثلاً: تصميم نيون ملكي..." : grantType === 'chatBubble' ? "مثلاً: فقاعة ذهبية فاخرة..." : "مثلاً: التاج الملكي..."} 
                   className="w-full bg-white/5 border border-white/10 rounded-xl py-3 px-4 text-xs text-white outline-none shadow-inner" 
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label className="text-[9px] font-black text-purple-400/60 uppercase mr-1">
-                  {grantType === 'profileCard' ? 'رابط تصميم حواف الملف (GIF/MP4/PNG)' : 'رابط الملف (Gif/Mp4)'}
+                  {grantType === 'profileCard' ? 'رابط تصميم حواف الملف (GIF/MP4/PNG)' : grantType === 'chatBubble' ? 'رابط تصميم الفقاعة (PNG/APNG/GIF/WebP)' : 'رابط الملف (Gif/Mp4)'}
                 </label>
                 <input 
                   type="text" 
                   value={grantUrl} 
                   onChange={e => setGrantUrl(e.target.value)} 
-                  placeholder={grantType === 'profileCard' ? "https://... رابط تصميم جمالي لحواف الملف المصغر" : "https://..."} 
+                  placeholder={grantType === 'profileCard' ? "https://... رابط تصميم جمالي لحواف الملف المصغر" : grantType === 'chatBubble' ? "https://... رابط فقاعة تتمدد مع الرسالة" : "https://..."} 
                   className="w-full bg-white/5 border border-white/10 rounded-xl py-3 px-4 text-[10px] text-white outline-none font-mono shadow-inner" 
                 />
               </div>
+
+              {/* إعدادات ومعاينة حية لفقاعة الدردشة المتمددة */}
+              {grantType === 'chatBubble' && (
+                <div className="space-y-3 bg-white/5 border border-white/10 rounded-2xl p-3 animate-in fade-in">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setBubbleSliceMode('stretch')}
+                      className={`py-2 rounded-xl text-[9px] font-black border transition-all ${bubbleSliceMode === 'stretch' ? 'bg-purple-600/40 text-white border-purple-400/60' : 'bg-black/20 text-white/40 border-white/10'}`}
+                    >
+                      تمدد كامل (APNG/GIF)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBubbleSliceMode('nineSlice')}
+                      className={`py-2 rounded-xl text-[9px] font-black border transition-all ${bubbleSliceMode === 'nineSlice' ? 'bg-purple-600/40 text-white border-purple-400/60' : 'bg-black/20 text-white/40 border-white/10'}`}
+                    >
+                      حواف ثابتة (9-Slice)
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <label className="text-[8px] font-black text-white/50 block">هامش أفقي: {bubblePadX}px</label>
+                      <input type="range" min={6} max={38} value={bubblePadX} onChange={e => setBubblePadX(Number(e.target.value))} className="w-full accent-purple-500" />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[8px] font-black text-white/50 block">هامش عمودي: {bubblePadY}px</label>
+                      <input type="range" min={4} max={28} value={bubblePadY} onChange={e => setBubblePadY(Number(e.target.value))} className="w-full accent-purple-500" />
+                    </div>
+                  </div>
+
+                  {bubbleSliceMode === 'nineSlice' && (
+                    <div className="space-y-1">
+                      <label className="text-[8px] font-black text-white/50 block">قص الحواف (9-Slice): {bubbleSlicePercent}%</label>
+                      <input type="range" min={10} max={45} value={bubbleSlicePercent} onChange={e => setBubbleSlicePercent(Number(e.target.value))} className="w-full accent-amber-500" />
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[8px] font-black text-white/50">لون النص</label>
+                    <div className="flex items-center gap-1.5">
+                      {['#FFFFFF', '#FDE047', '#F9A8D4', '#67E8F9', '#111827'].map(c => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setBubbleTextColor(c)}
+                          className={`w-5 h-5 rounded-full border ${bubbleTextColor === c ? 'border-purple-400 scale-110' : 'border-white/20'}`}
+                          style={{ backgroundColor: c }}
+                        />
+                      ))}
+                      <input type="color" value={bubbleTextColor} onChange={e => setBubbleTextColor(e.target.value)} className="w-6 h-5 rounded bg-transparent border-0 cursor-pointer" />
+                    </div>
+                  </div>
+
+                  {grantUrl.trim() && (
+                    <div className="space-y-2 pt-2 border-t border-white/10" dir="rtl">
+                      <span className="text-[8px] font-black text-purple-300/70 block">معاينة التمدد المباشر (رسالة قصيرة + طويلة):</span>
+                      <div className="flex flex-col items-start gap-2 bg-black/40 p-2.5 rounded-xl">
+                        <ChatBubbleFrame
+                          imageUrl={grantUrl.trim()}
+                          config={{
+                            imageUrl: grantUrl.trim(),
+                            textColor: bubbleTextColor,
+                            padX: bubblePadX,
+                            padY: bubblePadY,
+                            sliceMode: bubbleSliceMode,
+                            slicePercent: bubbleSlicePercent
+                          }}
+                        >
+                          <span className="text-[11px] leading-tight block">هلا والله</span>
+                        </ChatBubbleFrame>
+                        <ChatBubbleFrame
+                          imageUrl={grantUrl.trim()}
+                          config={{
+                            imageUrl: grantUrl.trim(),
+                            textColor: bubbleTextColor,
+                            padX: bubblePadX,
+                            padY: bubblePadY,
+                            sliceMode: bubbleSliceMode,
+                            slicePercent: bubbleSlicePercent
+                          }}
+                        >
+                          <span className="text-[11px] leading-relaxed block">دي رسالة طويلة متعددة الأسطر عشان تشوف كيف الفقاعة بتتمدد مع عرض وطول الكلام بالضبط!</span>
+                        </ChatBubbleFrame>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* معاينة حية لبطاقة الملف الشخصي عند وضع الرابط */}
               {grantType === 'profileCard' && grantUrl.trim() && (
@@ -5748,6 +6113,36 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
                     ))}
                     {userInventory.filter(i => i.type === 'profileCard').length === 0 && (
                       <div className="col-span-3 text-center py-2 opacity-20 text-[8px] font-bold text-white/50">لا توجد بطاقات ملف في حقيبة المستخدم</div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* قسم فقاعات الدردشة - يظهر فقط عند اختيار فقاعة دردشة */}
+              {grantType === 'chatBubble' && (
+                <div className="space-y-2 animate-in fade-in zoom-in duration-300">
+                  <div className="flex items-center justify-between px-1">
+                    <span className="text-[9px] font-black text-purple-400 uppercase tracking-widest">فقاعات الدردشة ({userInventory.filter(i => i.type === 'chatBubble').length})</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 max-h-36 overflow-y-auto pr-1 scrollbar-hide">
+                    {userInventory.filter(i => i.type === 'chatBubble').map(item => (
+                      <div key={item.id} className="relative bg-white/5 rounded-xl border border-white/5 p-2 flex items-center justify-center group shadow-lg overflow-hidden min-h-[48px]">
+                        <ChatBubbleFrame
+                          imageUrl={item.imageUrl || ''}
+                          config={item.bubbleConfig || null}
+                        >
+                          <span className="text-[9px] font-bold whitespace-nowrap">{item.name || 'مرحباً'}</span>
+                        </ChatBubbleFrame>
+                        <button 
+                          onClick={() => handleRemoveInventoryItem(item.id, item.imageUrl, 'chatBubble')}
+                          className="absolute inset-0 bg-red-600/70 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-all rounded-xl z-20"
+                        >
+                          <i className="fas fa-trash text-white text-xs"></i>
+                        </button>
+                      </div>
+                    ))}
+                    {userInventory.filter(i => i.type === 'chatBubble').length === 0 && (
+                      <div className="col-span-2 text-center py-2 opacity-20 text-[8px] font-bold text-white/50">لا توجد فقاعات دردشة في حقيبة المستخدم</div>
                     )}
                   </div>
                 </div>

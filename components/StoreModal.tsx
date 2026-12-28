@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { db } from '../firebase';
 import { doc, updateDoc, onSnapshot, collection, query, orderBy, addDoc, serverTimestamp, deleteDoc, Timestamp, where, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { useLanguage } from '../LanguageContext';
+import { ChatBubbleFrame } from './ChatBubbleFrame';
 
 interface StoreModalProps {
   isOpen: boolean; 
@@ -12,6 +13,7 @@ interface StoreModalProps {
   currentFrame: string | null;
   currentEntry: string | null;
   currentProfileCard?: string | null;
+  currentChatBubble?: string | null;
   onOpenWallet: () => void;
 }
 
@@ -50,13 +52,14 @@ export const StoreModal: React.FC<StoreModalProps> = ({
   currentFrame,
   currentEntry,
   currentProfileCard,
+  currentChatBubble,
   onOpenWallet 
 }) => {
   const { language, t } = useLanguage();
-  const [storeTab, setStoreTab] = useState<'frames' | 'entries' | 'backgrounds' | 'my_bag'>('frames');
-  const [bagTab, setBagTab] = useState<'frames' | 'entries' | 'backgrounds' | 'profileCards'>('frames');
+  const [storeTab, setStoreTab] = useState<'frames' | 'entries' | 'chatBubbles' | 'backgrounds' | 'my_bag'>('frames');
+  const [bagTab, setBagTab] = useState<'frames' | 'entries' | 'backgrounds' | 'profileCards' | 'chatBubbles'>('frames');
   const [isStoreLoading, setIsStoreLoading] = useState(true);
-  const [storeItems, setStoreItems] = useState<{backgrounds: any[], frames: any[], entries: any[]}>({ backgrounds: [], frames: [], entries: [] });
+  const [storeItems, setStoreItems] = useState<{backgrounds: any[], frames: any[], entries: any[], chatBubbles: any[]}>({ backgrounds: [], frames: [], entries: [], chatBubbles: [] });
   const [ownedItems, setOwnedItems] = useState<any[]>([]);
   
   const [purchaseModalItem, setPurchaseModalItem] = useState<any | null>(null);
@@ -83,36 +86,50 @@ export const StoreModal: React.FC<StoreModalProps> = ({
       const bgsQuery = query(collection(db, "storeBackgrounds"), orderBy("createdAt", "desc"));
       const framesQuery = query(collection(db, "storeFrames"), orderBy("createdAt", "desc"));
       const entriesQuery = query(collection(db, "storeEntries"), orderBy("createdAt", "desc"));
+      const bubblesQuery = query(collection(db, "storeChatBubbles"), orderBy("createdAt", "desc"));
 
       let bgsLoaded = false;
       let framesLoaded = false;
       let entriesLoaded = false;
+      let bubblesLoaded = false;
+
+      const checkDone = () => {
+        if (bgsLoaded && framesLoaded && entriesLoaded && bubblesLoaded) setIsStoreLoading(false);
+      };
 
       const unsubBgs = onSnapshot(bgsQuery, (snap) => {
         const bgs = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         setStoreItems(prev => ({ ...prev, backgrounds: bgs }));
         bgsLoaded = true;
-        if (framesLoaded && entriesLoaded) setIsStoreLoading(false);
+        checkDone();
       }, () => setIsStoreLoading(false));
 
       const unsubFrames = onSnapshot(framesQuery, (snap) => {
         const frames = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         setStoreItems(prev => ({ ...prev, frames: frames }));
         framesLoaded = true;
-        if (bgsLoaded && entriesLoaded) setIsStoreLoading(false);
+        checkDone();
       }, () => setIsStoreLoading(false));
 
       const unsubEntries = onSnapshot(entriesQuery, (snap) => {
         const entries = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         setStoreItems(prev => ({ ...prev, entries: entries }));
         entriesLoaded = true;
-        if (bgsLoaded && framesLoaded) setIsStoreLoading(false);
+        checkDone();
+      }, () => setIsStoreLoading(false));
+
+      const unsubBubbles = onSnapshot(bubblesQuery, (snap) => {
+        const bubbles = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        setStoreItems(prev => ({ ...prev, chatBubbles: bubbles }));
+        bubblesLoaded = true;
+        checkDone();
       }, () => setIsStoreLoading(false));
 
       return () => {
         unsubBgs();
         unsubFrames();
         unsubEntries();
+        unsubBubbles();
       };
     }
   }, [isOpen]);
@@ -127,6 +144,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
          let shouldResetEntry = false;
          let shouldResetFrame = false;
          let shouldResetProfileCard = false;
+         let shouldResetChatBubble = false;
 
          snap.docs.forEach(docSnap => {
            const itemData = { id: docSnap.id, ...docSnap.data() } as any;
@@ -141,6 +159,9 @@ export const StoreModal: React.FC<StoreModalProps> = ({
              }
              if (itemData.type === 'profileCard' && (itemData.imageUrl === currentProfileCard || itemData.videoUrl === currentProfileCard)) {
                shouldResetProfileCard = true;
+             }
+             if (itemData.type === 'chatBubble' && itemData.imageUrl === currentChatBubble) {
+               shouldResetChatBubble = true;
              }
            } else {
              validItems.push(itemData);
@@ -157,11 +178,15 @@ export const StoreModal: React.FC<StoreModalProps> = ({
          }
 
          // If active equipped item expired, reset user document field
-         if (shouldResetEntry || shouldResetFrame || shouldResetProfileCard) {
+         if (shouldResetEntry || shouldResetFrame || shouldResetProfileCard || shouldResetChatBubble) {
            const userUpdates: any = {};
            if (shouldResetEntry) userUpdates.currentEntry = null;
            if (shouldResetFrame) userUpdates.currentFrame = null;
            if (shouldResetProfileCard) userUpdates.currentProfileCard = null;
+           if (shouldResetChatBubble) {
+             userUpdates.currentChatBubble = null;
+             userUpdates.currentChatBubbleConfig = null;
+           }
            try {
              await updateDoc(doc(db, "users", user.uid), userUpdates);
            } catch (e) {
@@ -173,7 +198,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
        });
        return unsub;
     }
-  }, [user, isOpen, currentEntry, currentFrame, currentProfileCard]);
+  }, [user, isOpen, currentEntry, currentFrame, currentProfileCard, currentChatBubble]);
 
   const confirmPurchase = async () => {
     if (!user || !purchaseModalItem) return;
@@ -221,7 +246,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
       } else {
         // Fresh purchase
         const expiresAt = new Date(now.getTime() + duration * 24 * 60 * 60 * 1000);
-        await addDoc(collection(db, "users", user.uid, "inventory"), {
+        const invDoc: any = {
           itemId: purchaseModalItem.id,
           name: purchaseModalItem.name || 'عنصر',
           imageUrl: purchaseModalItem.imageUrl || null,
@@ -232,14 +257,23 @@ export const StoreModal: React.FC<StoreModalProps> = ({
           purchasedAt: serverTimestamp(),
           expiresAt: Timestamp.fromDate(expiresAt),
           isEquipped: false 
-        });
+        };
+        if (purchaseModalItem.type === 'chatBubble' && purchaseModalItem.bubbleConfig) {
+          invDoc.bubbleConfig = purchaseModalItem.bubbleConfig;
+        }
+        await addDoc(collection(db, "users", user.uid, "inventory"), invDoc);
         setSuccessMsg(t("تم الشراء بنجاح! تم نقل العنصر إلى حقيبتك.", "Purchase successful! The item has been moved to your bag."));
         setShowSuccess(true);
       }
 
       setPurchaseModalItem(null);
       setStoreTab('my_bag'); 
-      setBagTab(purchaseModalItem.type === 'frame' ? 'frames' : purchaseModalItem.type === 'entry' ? 'entries' : 'backgrounds');
+      setBagTab(
+        purchaseModalItem.type === 'frame' ? 'frames' :
+        purchaseModalItem.type === 'entry' ? 'entries' :
+        purchaseModalItem.type === 'chatBubble' ? 'chatBubbles' :
+        'backgrounds'
+      );
     } catch (error) {
       console.error(error);
       alert(t("حدث خطأ أثناء الشراء.", "An error occurred during purchase."));
@@ -255,6 +289,10 @@ export const StoreModal: React.FC<StoreModalProps> = ({
       if (item.type === 'frame') updates.currentFrame = item.imageUrl;
       if (item.type === 'entry') updates.currentEntry = item.videoUrl;
       if (item.type === 'profileCard') updates.currentProfileCard = item.imageUrl || item.videoUrl;
+      if (item.type === 'chatBubble') {
+        updates.currentChatBubble = item.imageUrl;
+        updates.currentChatBubbleConfig = item.bubbleConfig || { imageUrl: item.imageUrl };
+      }
       
       if (item.type === 'background') {
         await updateDoc(doc(db, "users", user.uid, "inventory", item.id), { isEquipped: true });
@@ -269,13 +307,17 @@ export const StoreModal: React.FC<StoreModalProps> = ({
     }
   };
 
-  const handleRemoveItem = async (type: 'frame' | 'entry' | 'background' | 'profileCard', inventoryId?: string) => {
+  const handleRemoveItem = async (type: 'frame' | 'entry' | 'background' | 'profileCard' | 'chatBubble', inventoryId?: string) => {
     if(!user) return;
     try {
       const updates: any = {};
       if (type === 'frame') updates.currentFrame = null;
       if (type === 'entry') updates.currentEntry = null;
       if (type === 'profileCard') updates.currentProfileCard = null;
+      if (type === 'chatBubble') {
+        updates.currentChatBubble = null;
+        updates.currentChatBubbleConfig = null;
+      }
       
       if (type === 'background' && inventoryId) {
         await updateDoc(doc(db, "users", user.uid, "inventory", inventoryId), { isEquipped: false });
@@ -309,6 +351,10 @@ export const StoreModal: React.FC<StoreModalProps> = ({
       if (item.type === 'profileCard' && (currentProfileCard === item.imageUrl || currentProfileCard === item.videoUrl)) {
         updates.currentProfileCard = null;
       }
+      if (item.type === 'chatBubble' && currentChatBubble === item.imageUrl) {
+        updates.currentChatBubble = null;
+        updates.currentChatBubbleConfig = null;
+      }
       if (Object.keys(updates).length > 0) {
         await updateDoc(doc(db, "users", user.uid), updates);
       }
@@ -337,6 +383,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
     if (bagTab === 'entries') return item.type === 'entry';
     if (bagTab === 'backgrounds') return item.type === 'background';
     if (bagTab === 'profileCards') return item.type === 'profileCard';
+    if (bagTab === 'chatBubbles') return item.type === 'chatBubble';
     return false;
   });
 
@@ -362,6 +409,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
         {[
           {id: 'frames', name: t('الإطارات', 'Frames')},
           {id: 'entries', name: t('الدخوليات', 'Entries')},
+          {id: 'chatBubbles', name: t('الفقاعات', 'Bubbles')},
           {id: 'backgrounds', name: t('الخلفيات', 'Backgrounds')}
         ].map(tab => (
           <button 
@@ -369,7 +417,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
             onClick={() => setStoreTab(tab.id as any)}
             className={`flex-1 py-5 flex flex-col items-center transition-all relative ${storeTab === tab.id ? 'text-purple-400' : 'text-white/40'}`}
           >
-            <span className="text-[12px] font-black tracking-wide">{tab.name}</span>
+            <span className="text-[11px] font-black tracking-wide whitespace-nowrap">{tab.name}</span>
             {storeTab === tab.id && <div className="absolute bottom-0 w-8 h-1 bg-purple-500 rounded-full"></div>}
           </button>
         ))}
@@ -385,11 +433,12 @@ export const StoreModal: React.FC<StoreModalProps> = ({
           <>
             {storeTab === 'my_bag' && (
               <div className="h-full animate-in fade-in flex flex-col">
-                  <div className="flex gap-1.5 mb-4 p-1 bg-white/5 rounded-2xl border border-white/5 flex-shrink-0">
-                     <button onClick={() => setBagTab('frames')} className={`flex-1 py-3 text-[10px] font-black rounded-xl transition-all ${bagTab === 'frames' ? 'bg-purple-600/30 text-white shadow-lg border border-purple-500/20' : 'text-white/30'}`}>{t("إطارات", "Frames")}</button>
-                     <button onClick={() => setBagTab('entries')} className={`flex-1 py-3 text-[10px] font-black rounded-xl transition-all ${bagTab === 'entries' ? 'bg-purple-600/30 text-white shadow-lg border border-purple-500/20' : 'text-white/30'}`}>{t("دخوليات", "Entrances")}</button>
-                     <button onClick={() => setBagTab('backgrounds')} className={`flex-1 py-3 text-[10px] font-black rounded-xl transition-all ${bagTab === 'backgrounds' ? 'bg-purple-600/30 text-white shadow-lg border border-purple-500/20' : 'text-white/30'}`}>{t("خلفيات", "Backgrounds")}</button>
-                     <button onClick={() => setBagTab('profileCards')} className={`flex-1 py-3 text-[10px] font-black rounded-xl transition-all ${bagTab === 'profileCards' ? 'bg-purple-600/30 text-white shadow-lg border border-purple-500/20' : 'text-white/30'}`}>{t("بطاقات الملف", "Profile Cards")}</button>
+                  <div className="flex gap-1 mb-4 p-1 bg-white/5 rounded-2xl border border-white/5 flex-shrink-0 overflow-x-auto scrollbar-hide">
+                     <button onClick={() => setBagTab('frames')} className={`flex-1 min-w-[54px] py-2.5 px-1 text-[9px] font-black rounded-xl transition-all whitespace-nowrap ${bagTab === 'frames' ? 'bg-purple-600/30 text-white shadow-lg border border-purple-500/20' : 'text-white/30'}`}>{t("إطارات", "Frames")}</button>
+                     <button onClick={() => setBagTab('entries')} className={`flex-1 min-w-[54px] py-2.5 px-1 text-[9px] font-black rounded-xl transition-all whitespace-nowrap ${bagTab === 'entries' ? 'bg-purple-600/30 text-white shadow-lg border border-purple-500/20' : 'text-white/30'}`}>{t("دخوليات", "Entrances")}</button>
+                     <button onClick={() => setBagTab('backgrounds')} className={`flex-1 min-w-[54px] py-2.5 px-1 text-[9px] font-black rounded-xl transition-all whitespace-nowrap ${bagTab === 'backgrounds' ? 'bg-purple-600/30 text-white shadow-lg border border-purple-500/20' : 'text-white/30'}`}>{t("خلفيات", "Backgrounds")}</button>
+                     <button onClick={() => setBagTab('profileCards')} className={`flex-1 min-w-[66px] py-2.5 px-1 text-[9px] font-black rounded-xl transition-all whitespace-nowrap ${bagTab === 'profileCards' ? 'bg-purple-600/30 text-white shadow-lg border border-purple-500/20' : 'text-white/30'}`}>{t("بطاقات الملف", "Profile Cards")}</button>
+                     <button onClick={() => setBagTab('chatBubbles')} className={`flex-1 min-w-[56px] py-2.5 px-1 text-[9px] font-black rounded-xl transition-all whitespace-nowrap ${bagTab === 'chatBubbles' ? 'bg-purple-600/30 text-white shadow-lg border border-purple-500/20' : 'text-white/30'}`}>{t("فقاعات", "Bubbles")}</button>
                   </div>
 
                   {filteredBagItems.length === 0 ? (
@@ -404,6 +453,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                            item.type === 'frame' ? currentFrame === item.imageUrl : 
                            item.type === 'entry' ? (currentEntry === item.videoUrl || currentEntry === item.imageUrl) : 
                            item.type === 'profileCard' ? (currentProfileCard === item.imageUrl || currentProfileCard === item.videoUrl) :
+                           item.type === 'chatBubble' ? (currentChatBubble === item.imageUrl) :
                            item.isEquipped;
                          const remainingDays = getRemainingDays(item.expiresAt);
                          const isExpired = remainingDays === 0;
@@ -412,6 +462,7 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                            item.type === 'frame' ? 'w-16 h-16' : 
                            item.type === 'background' ? 'w-full aspect-[9/16]' : 
                            item.type === 'profileCard' ? 'w-full aspect-video rounded-xl overflow-hidden' :
+                           item.type === 'chatBubble' ? 'w-full min-h-[72px] rounded-xl flex items-center justify-center' :
                            'w-full aspect-square';
 
                          return (
@@ -432,6 +483,10 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                                 ) : (
                                   <img src={item.imageUrl || item.videoUrl} className="w-full h-full object-fill rounded-lg" alt="Profile Card" />
                                 )
+                              ) : item.type === 'chatBubble' ? (
+                                <ChatBubbleFrame imageUrl={item.imageUrl || ''} config={item.bubbleConfig || null}>
+                                  <span className="text-[10px] font-bold whitespace-nowrap">{t("مرحباً", "Hello")}</span>
+                                </ChatBubbleFrame>
                               ) : (
                                 <img src={item.type === 'entry' ? (item.previewImage || "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%232e1a4a'/><path d='M30 40l40 10-40 10z' fill='%23ffffff' fill-opacity='0.4'/></svg>") : item.imageUrl} className="w-full h-full object-cover" alt="media" />
                               )}
@@ -572,6 +627,47 @@ export const StoreModal: React.FC<StoreModalProps> = ({
               </>
             )}
 
+            {storeTab === 'chatBubbles' && (
+              <>
+                {storeItems.chatBubbles.length === 0 ? (
+                  <div className="w-full flex flex-col items-center justify-center py-24 opacity-30 animate-in fade-in zoom-in duration-500">
+                    <i className="fas fa-comment-dots text-6xl mb-4 text-white/20"></i>
+                    <p className="text-sm font-black text-white/60 uppercase tracking-widest">{t("لا يوجد شيء هنا", "Nothing here yet")}</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3">
+                    {storeItems.chatBubbles.map(bubble => (
+                      <div key={bubble.id} className="bg-white/5 border border-white/10 rounded-2xl p-3 flex flex-col items-center gap-3 animate-in fade-in shadow-xl hover:bg-white/10 transition-all">
+                        <div className="w-full min-h-[82px] rounded-xl bg-black/30 border border-white/5 flex items-center justify-center p-2 overflow-hidden">
+                          <ChatBubbleFrame imageUrl={bubble.imageUrl || ''} config={bubble.bubbleConfig || null}>
+                            <span className="text-[10px] font-bold whitespace-nowrap">{t("مرحباً", "Hello")}</span>
+                          </ChatBubbleFrame>
+                        </div>
+                        <div className="w-full space-y-2">
+                          <div className="text-center">
+                            <span className="text-[12px] font-black text-white truncate w-full block">{t(bubble.name)}</span>
+                            <span className="text-[8px] font-black text-white/30 uppercase tracking-widest">{(bubble.durationDays || 7) + " " + t("أيام", "days")}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5 h-7 w-full">
+                            <div className="flex-1 h-full flex items-center justify-center gap-1">
+                              <span className="text-[10px] font-black text-yellow-500">{(bubble.price || 0).toLocaleString('en-US')}</span>
+                              <i className="fas fa-coins text-[7px] text-yellow-500"></i>
+                            </div>
+                            <button
+                              onClick={() => setPurchaseModalItem({ ...bubble, type: 'chatBubble' })}
+                              className="px-3 h-full bg-purple-500/15 text-purple-300 rounded-lg text-[8px] font-black active:scale-95 border border-purple-500/25 transition-all"
+                            >
+                              {t("شراء", "Buy")}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+
             {storeTab === 'backgrounds' && (
               <>
                 {storeItems.backgrounds.length === 0 ? (
@@ -653,9 +749,17 @@ export const StoreModal: React.FC<StoreModalProps> = ({
             
             <h3 className="text-lg font-black text-white z-10">{t("تأكيد عملية الشراء", "Confirm Purchase")}</h3>
             
-            <div className="w-32 h-32 relative flex items-center justify-center z-10">
-              {purchaseModalItem.imageUrl ? (
-                <>
+            <div className="w-full min-h-[120px] relative flex items-center justify-center z-10">
+              {purchaseModalItem.type === 'chatBubble' ? (
+                <div className="flex flex-col items-center gap-2 bg-black/30 p-3 rounded-2xl border border-white/10 w-full">
+                  <ChatBubbleFrame imageUrl={purchaseModalItem.imageUrl || ''} config={purchaseModalItem.bubbleConfig || null}>
+                    <span className="text-[11px] font-bold leading-snug block text-center">
+                      {t("مرحباً بكم في الغرفة!", "Welcome to the room!")}
+                    </span>
+                  </ChatBubbleFrame>
+                </div>
+              ) : purchaseModalItem.imageUrl ? (
+                <div className="w-32 h-32 relative flex items-center justify-center">
                   <div className="w-[70%] h-[70%] rounded-full overflow-hidden">
                     {renderProfileMedia(userPhoto, "w-full h-full object-cover")}
                   </div>
@@ -664,9 +768,9 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                   ) : (
                     <img src={purchaseModalItem.imageUrl} className="absolute inset-0 w-full h-full object-contain z-20 scale-125" alt="item" />
                   )}
-                </>
+                </div>
               ) : (
-                <div className="w-full h-full relative group">
+                <div className="w-32 h-32 relative group">
                   <img src={purchaseModalItem.previewImage} className="w-full h-full rounded-2xl object-cover shadow-2xl" alt="item" />
                   <div className="absolute inset-0 bg-black/40 flex items-center justify-center rounded-2xl">
                     <i className="fas fa-video text-white text-xl"></i>

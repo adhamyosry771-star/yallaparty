@@ -2238,6 +2238,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         currentFrame={liveUserData?.currentFrame || null}
         currentEntry={liveUserData?.currentEntry || null}
         currentProfileCard={liveUserData?.currentProfileCard || null}
+        currentChatBubble={liveUserData?.currentChatBubble || null}
         onOpenWallet={() => {
           setIsStoreOpen(false);
           setIsWalletOpen(true);

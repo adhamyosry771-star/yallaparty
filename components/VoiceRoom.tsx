@@ -10,6 +10,7 @@ import { AviatorGame } from './AviatorGame';
 import { Lucky77Game } from './Lucky77Game';
 import { getWealthLevelInfo, getCharismaLevelInfo } from '../utils';
 import { FlagIcon } from './ProfilePage';
+import { ChatBubbleFrame } from './ChatBubbleFrame';
 import { doc, onSnapshot, updateDoc, getDocs, collection, query, where, orderBy, limit, addDoc, serverTimestamp, Timestamp, increment, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { registerBackAction } from '../backButtonManager';
 import AgoraRTC from 'agora-rtc-sdk-ng';
@@ -1735,6 +1736,8 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
         type: 'text',
         userAvatar: currentUserData?.photoURL || user?.photoURL || '',
         isVerified: !!currentUserData?.isVerified,
+        chatBubble: currentUserData?.currentChatBubble || null,
+        chatBubbleConfig: currentUserData?.currentChatBubble ? (currentUserData?.currentChatBubbleConfig || null) : null,
         createdAt: serverTimestamp()
       });
       setInputText('');
@@ -2705,18 +2708,34 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
                     </svg>
                   )}
                 </span>
-                <div className={`bg-black/20 backdrop-blur-sm px-3 py-2 rounded-xl max-w-[85%] shadow-sm overflow-hidden ${msg.type === 'gift' ? 'border border-yellow-500/30 bg-yellow-500/5' : ''}`}>
-                  {msg.image ? (
-                    <img src={msg.image} className="max-w-full max-h-32 object-contain rounded-lg" alt="emoji" />
-                  ) : (
-                    <span 
-                      dir="rtl" 
-                      className={`text-[12px] leading-tight text-right block w-full select-text ${msg.type === 'gift' ? 'text-yellow-400 font-black' : 'text-white/95'}`}
+                {msg.chatBubble && !msg.image && msg.type !== 'gift' ? (
+                  <ChatBubbleFrame
+                    imageUrl={msg.chatBubble}
+                    config={msg.chatBubbleConfig || null}
+                    className="shadow-sm"
+                  >
+                    <span
+                      dir="rtl"
+                      className="text-[12px] leading-snug text-right block w-full select-text"
+                      style={{ color: msg.chatBubbleConfig?.textColor || '#FFFFFF' }}
                     >
                       {renderMessageText(msg.text)}
                     </span>
-                  )}
-                </div>
+                  </ChatBubbleFrame>
+                ) : (
+                  <div className={`bg-black/20 backdrop-blur-sm px-3 py-2 rounded-xl max-w-[85%] shadow-sm overflow-hidden ${msg.type === 'gift' ? 'border border-yellow-500/30 bg-yellow-500/5' : ''}`}>
+                    {msg.image ? (
+                      <img src={msg.image} className="max-w-full max-h-32 object-contain rounded-lg" alt="emoji" />
+                    ) : (
+                      <span 
+                        dir="rtl" 
+                        className={`text-[12px] leading-tight text-right block w-full select-text ${msg.type === 'gift' ? 'text-yellow-400 font-black' : 'text-white/95'}`}
+                      >
+                        {renderMessageText(msg.text)}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}
