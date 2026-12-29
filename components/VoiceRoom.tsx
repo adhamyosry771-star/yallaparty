@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { useLanguage } from '../LanguageContext';
 import { Room, Gift, ChatMessage } from '../types';
@@ -57,6 +58,91 @@ interface UserOnMic {
 
 type GiftTab = 'normal' | 'lucky' | 'cp' | 'famous' | 'country' | 'vip' | 'birthday';
 type SelectionMode = 'manual' | 'all-room' | 'all-mic';
+
+const FlyingGiftItem: React.FC<{
+  icon: string;
+  startX: number;
+  startY: number;
+  endX: number;
+  endY: number;
+  delayMs: number;
+  size?: number;
+  durationMs?: number;
+}> = ({ icon, startX, startY, endX, endY, delayMs, size = 48, durationMs = 650 }) => {
+  const [phase, setPhase] = useState<'start' | 'fly' | 'done'>('start');
+
+  useEffect(() => {
+    let raf1 = 0;
+    let raf2 = 0;
+    const tStart = setTimeout(() => {
+      raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => {
+          setPhase('fly');
+        });
+      });
+    }, Math.max(0, delayMs));
+    const tEnd = setTimeout(() => {
+      setPhase('done');
+    }, Math.max(0, delayMs) + durationMs);
+    return () => {
+      clearTimeout(tStart);
+      clearTimeout(tEnd);
+      if (raf1) cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+    };
+  }, [delayMs, durationMs]);
+
+  const half = size / 2;
+  const atTarget = phase !== 'start';
+  const tx = (atTarget ? endX : startX) - half;
+  const ty = (atTarget ? endY : startY) - half;
+  const scale = phase === 'start' ? 0.55 : phase === 'fly' ? 1 : 0.05;
+  const opacity = phase === 'done' ? 0 : 1;
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        left: 0,
+        top: 0,
+        right: 'auto',
+        bottom: 'auto',
+        margin: 0,
+        width: `${size}px`,
+        height: `${size}px`,
+        transformOrigin: 'center center',
+        transform: `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`,
+        opacity,
+        transition:
+          phase === 'start'
+            ? 'none'
+            : phase === 'fly'
+            ? `transform ${durationMs}ms cubic-bezier(0.22, 0.61, 0.36, 1)`
+            : 'transform 160ms ease-in, opacity 160ms ease-in',
+        pointerEvents: 'none',
+        zIndex: 9995,
+        willChange: 'transform, opacity'
+      }}
+      className="flex items-center justify-center"
+    >
+      {icon.startsWith('http') ? (
+        <img
+          src={icon}
+          alt=""
+          draggable={false}
+          className="w-full h-full object-contain drop-shadow-[0_0_16px_rgba(250,204,21,0.75)]"
+        />
+      ) : (
+        <span
+          className="drop-shadow-[0_0_14px_rgba(250,204,21,0.75)] leading-none"
+          style={{ fontSize: `${Math.max(18, Math.round(size * 0.72))}px` }}
+        >
+          {icon}
+        </span>
+      )}
+    </div>
+  );
+};
 
 const SafeImage: React.FC<{ src: string; className?: string; alt?: string; fallback: React.ReactNode; spinnerSize?: string }> = ({ src, className, alt, fallback, spinnerSize = 'w-4 h-4' }) => {
   const [loading, setLoading] = useState(true);
@@ -686,6 +772,100 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
   const currentUserDataRef = useRef<any>(null);
   const giftTabRef = useRef<GiftTab>('normal');
   const handleSendGiftRef = useRef<any>(null);
+  const giftButtonRef = useRef<HTMLButtonElement | null>(null);
+  const comboButtonRef = useRef<HTMLButtonElement | null>(null);
+  const playedFlyingGiftIdsRef = useRef<Set<string>>(new Set());
+  const [flyingGifts, setFlyingGifts] = useState<Array<{
+    id: string;
+    icon: string;
+    startX: number;
+    startY: number;
+    endX: number;
+    endY: number;
+    delayMs: number;
+    size: number;
+    durationMs: number;
+  }>>([]);
+
+  const triggerFlyingGifts = (
+    giftIcon: string,
+    recipientIds: string[],
+    qty: number = 1,
+    fromCombo: boolean = false
+  ) => {
+    if (!giftIcon || !recipientIds?.length) return;
+    const ds = designSettingsRef.current;
+    const comboIconSize = typeof ds?.luckyComboIconSize === 'number'
+      ? ds.luckyComboIconSize
+      : 96;
+    const flyOffsetX = typeof ds?.luckyFlyOffsetX === 'number' ? ds.luckyFlyOffsetX : 0;
+    const flyOffsetY = typeof ds?.luckyFlyOffsetY === 'number' ? ds.luckyFlyOffsetY : 0;
+    const flySize = Math.max(24, Math.min(110, typeof ds?.luckyFlySize === 'number' ? ds.luckyFlySize : 48));
+    const flyDuration = Math.max(300, Math.min(1500, typeof ds?.luckyFlyDuration === 'number' ? ds.luckyFlyDuration : 650));
+
+    const comboRect = fromCombo ? comboButtonRef.current?.getBoundingClientRect() : null;
+    const giftRect = !fromCombo ? giftButtonRef.current?.getBoundingClientRect() : null;
+    const startX = comboRect
+      ? comboRect.left + comboRect.width / 2
+      : fromCombo
+      ? window.innerWidth / 2
+      : giftRect
+      ? giftRect.left + giftRect.width / 2
+      : window.innerWidth * 0.2;
+    const startY = comboRect
+      ? comboRect.top + comboRect.height / 2
+      : fromCombo
+      ? window.innerHeight - 96 - comboIconSize / 2
+      : giftRect
+      ? giftRect.top + giftRect.height / 2
+      : window.innerHeight - 44;
+    const burstCount = qty >= 10 ? 3 : qty >= 2 ? 2 : 1;
+    const newItems: Array<{
+      id: string;
+      icon: string;
+      startX: number;
+      startY: number;
+      endX: number;
+      endY: number;
+      delayMs: number;
+      size: number;
+      durationMs: number;
+    }> = [];
+
+    const micNodes = Array.from(document.querySelectorAll('[data-mic-uid]')) as HTMLElement[];
+
+    recipientIds.forEach((uid, rIdx) => {
+      const micEl = micNodes.find(el => el.getAttribute('data-mic-uid') === uid) || null;
+      const tRect = micEl ? micEl.getBoundingClientRect() : null;
+      const baseEndX = tRect && tRect.width > 0 ? tRect.left + tRect.width / 2 : window.innerWidth / 2;
+      const baseEndY = tRect && tRect.height > 0 ? tRect.top + tRect.height / 2 : 110;
+      const endX = baseEndX + flyOffsetX;
+      const endY = baseEndY + flyOffsetY;
+
+      for (let k = 0; k < burstCount; k++) {
+        const id = `${Date.now()}-${rIdx}-${k}-${Math.random().toString(36).slice(2, 7)}`;
+        const delayMs = k * 110 + rIdx * 50;
+        newItems.push({
+          id,
+          icon: giftIcon,
+          startX,
+          startY,
+          endX,
+          endY,
+          delayMs,
+          size: flySize,
+          durationMs: flyDuration
+        });
+      }
+    });
+
+    setFlyingGifts(prev => [...prev.slice(-20), ...newItems]);
+    const idsToRemove = new Set(newItems.map(it => it.id));
+    const maxDelay = newItems.reduce((acc, it) => Math.max(acc, it.delayMs), 0);
+    setTimeout(() => {
+      setFlyingGifts(prev => prev.filter(item => !idsToRemove.has(item.id)));
+    }, maxDelay + flyDuration + 300);
+  };
 
   const [designSettings, setDesignSettings] = useState<any>(null);
   const designSettingsRef = useRef<any>(null);
@@ -1255,6 +1435,24 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
                 audio.play().catch(() => {});
               } catch {}
             }
+          }
+
+          // Trigger flying gift animation for OTHER users in the room when a gift message arrives
+          if (
+            docData.type === 'gift' &&
+            docData.userId !== user?.uid &&
+            docData.giftIcon &&
+            Array.isArray(docData.recipientIds) &&
+            docData.recipientIds.length > 0 &&
+            !playedFlyingGiftIdsRef.current.has(change.doc.id)
+          ) {
+            playedFlyingGiftIdsRef.current.add(change.doc.id);
+            triggerFlyingGifts(
+              docData.giftIcon,
+              docData.recipientIds,
+              docData.giftQty || 1,
+              !!(docData.isLuckyGift || docData.isLuckyWin)
+            );
           }
         }
       });
@@ -2044,6 +2242,9 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
       return mic;
     }));
 
+    // Launch flying gift animation (from Combo button for lucky gifts, Gift Box for normal gifts)
+    triggerFlyingGifts(gift.icon, useRecipientIds, useQty, isLuckyGift);
+
     if (isLuckyGift) {
       setComboGiftSnapshot({ giftId: gift.id, quantity: useQty, recipientIds: useRecipientIds, gift });
       setComboActive(true);
@@ -2135,8 +2336,12 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
           userName: uData?.displayName || t('أنا', 'Me'),
           text: chatText,
           type: 'gift',
+          isLuckyGift,
           isLuckyWin,
           giftName: gift.name,
+          giftIcon: gift.icon,
+          giftQty: useQty,
+          recipientIds: useRecipientIds,
           giftAnimation: gift.animation || null,
           userAvatar: uData?.photoURL || user?.photoURL || '',
           isVerified: !!uData?.isVerified,
@@ -2801,7 +3006,10 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
                 <button onClick={() => handleMicClick(i)} className={`${micSizeClass} flex items-center justify-center relative transition-all duration-300 active:scale-90`}>
                   {mic?.user ? (
                     <div className="w-full h-full relative flex items-center justify-center animate-in zoom-in duration-200">
-                      <div className="w-full h-full rounded-full overflow-hidden border border-white/10 bg-black/20 relative z-10 shadow-lg">
+                      <div
+                        data-mic-uid={mic.user.uid}
+                        className="w-full h-full rounded-full overflow-hidden border border-white/10 bg-black/20 relative z-10 shadow-lg"
+                      >
                         {mic.user.animatedAvatar ? (
                           isVideoUrl(mic.user.animatedAvatar) ? (
                             <video src={mic.user.animatedAvatar} autoPlay loop muted playsInline className="w-full h-full object-cover" />
@@ -3018,7 +3226,7 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
               </form>
             </div>
           </div>
-          <button onClick={() => setShowGifts(true)} className="w-10 h-10 rounded-full bg-gradient-to-tr from-pink-500 to-purple-600 flex items-center justify-center shadow-xl active:scale-90 transition-transform flex-shrink-0 overflow-hidden relative group">
+          <button ref={giftButtonRef} onClick={() => setShowGifts(true)} className="w-10 h-10 rounded-full bg-gradient-to-tr from-pink-500 to-purple-600 flex items-center justify-center shadow-xl active:scale-90 transition-transform flex-shrink-0 overflow-hidden relative group">
             {/* Custom Icon - covers the background color completely when loaded */}
             {designSettings?.giftButtonIcon && (
               <img 
@@ -4262,6 +4470,29 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
         </>
       )}
 
+      {/* Flying Gifts Overlay: portaled to document.body with pure LTR viewport coordinates */}
+      {flyingGifts.length > 0 && createPortal(
+        <div
+          dir="ltr"
+          className="fixed inset-0 pointer-events-none z-[9995] overflow-hidden"
+        >
+          {flyingGifts.map(fg => (
+            <FlyingGiftItem
+              key={fg.id}
+              icon={fg.icon}
+              startX={fg.startX}
+              startY={fg.startY}
+              endX={fg.endX}
+              endY={fg.endY}
+              delayMs={fg.delayMs}
+              size={fg.size}
+              durationMs={fg.durationMs}
+            />
+          ))}
+        </div>,
+        document.body
+      )}
+
       {/* Center-Room Glowing Lucky Win Circle (Custom 4-Tier Circles from AdminPanel + Pulse) */}
       {luckyWinCircle && (() => {
         const m = luckyWinCircle.multiplier;
@@ -4374,6 +4605,7 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
             dir="rtl"
           >
             <button
+              ref={comboButtonRef}
               type="button"
               onClick={handleComboPress}
               className="relative flex flex-col items-center justify-center active:scale-90 transition-transform focus:outline-none"

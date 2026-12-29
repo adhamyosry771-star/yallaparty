@@ -97,6 +97,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
   const [luckyMsgTextColor, setLuckyMsgTextColor] = useState<string>('#FFFFFF');
   const [luckyWinSoundUrl, setLuckyWinSoundUrl] = useState<string>('');
   const [luckyWinSoundVolume, setLuckyWinSoundVolume] = useState<number>(80);
+  const [luckyFlyOffsetX, setLuckyFlyOffsetX] = useState<number>(0);
+  const [luckyFlyOffsetY, setLuckyFlyOffsetY] = useState<number>(0);
+  const [luckyFlySize, setLuckyFlySize] = useState<number>(48);
+  const [luckyFlyDuration, setLuckyFlyDuration] = useState<number>(650);
+  const [luckyFlyPreviewPhase, setLuckyFlyPreviewPhase] = useState<'idle' | 'start' | 'fly' | 'done'>('idle');
+  const luckyFlyTimersRef = useRef<number[]>([]);
 
   // Top Frames / Podium Frames (اطارات التوبات)
   const [top1PodiumFrame, setTop1PodiumFrame] = useState('');
@@ -451,6 +457,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
         setLuckyMsgTextColor(typeof data.luckyMsgTextColor === 'string' && data.luckyMsgTextColor ? data.luckyMsgTextColor : '#FFFFFF');
         setLuckyWinSoundUrl(typeof data.luckyWinSoundUrl === 'string' ? data.luckyWinSoundUrl : '');
         setLuckyWinSoundVolume(typeof data.luckyWinSoundVolume === 'number' ? data.luckyWinSoundVolume : 80);
+        setLuckyFlyOffsetX(typeof data.luckyFlyOffsetX === 'number' ? data.luckyFlyOffsetX : 0);
+        setLuckyFlyOffsetY(typeof data.luckyFlyOffsetY === 'number' ? data.luckyFlyOffsetY : 0);
+        setLuckyFlySize(typeof data.luckyFlySize === 'number' ? data.luckyFlySize : 48);
+        setLuckyFlyDuration(typeof data.luckyFlyDuration === 'number' ? data.luckyFlyDuration : 650);
         setRoomFrameTop1(data.roomFrameTop1 || '');
         setRoomFrameTop2(data.roomFrameTop2 || '');
         setRoomFrameTop3(data.roomFrameTop3 || '');
@@ -1536,7 +1546,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
         luckyMsgFontWeight: Number(luckyMsgFontWeight) || 500,
         luckyMsgTextColor: luckyMsgTextColor || '#FFFFFF',
         luckyWinSoundUrl: luckyWinSoundUrl.trim(),
-        luckyWinSoundVolume: Math.max(0, Math.min(100, Number(luckyWinSoundVolume)))
+        luckyWinSoundVolume: Math.max(0, Math.min(100, Number(luckyWinSoundVolume))),
+        luckyFlyOffsetX: Math.max(-150, Math.min(150, Number(luckyFlyOffsetX) || 0)),
+        luckyFlyOffsetY: Math.max(-150, Math.min(150, Number(luckyFlyOffsetY) || 0)),
+        luckyFlySize: Math.max(24, Math.min(110, Number(luckyFlySize) || 48)),
+        luckyFlyDuration: Math.max(300, Math.min(1500, Number(luckyFlyDuration) || 650))
       }, { merge: true });
       alert(t("تم حفظ تصاميم المحظوظة بنجاح!", "Lucky designs saved successfully!"));
     } catch (e) {
@@ -6312,6 +6326,288 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
                     {t('تجربة المؤثر الصوتي', 'Test Sound Effect')}
                   </button>
                 )}
+              </div>
+
+              {/* Flying Gift Landing Control Card */}
+              <div className="bg-black/30 p-4 rounded-2xl border border-purple-400/20 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-black text-purple-200 flex items-center gap-2">
+                      <i className="fas fa-location-crosshairs text-pink-400"></i>
+                      {t('التحكم في طيران الهدية إلى صورة المستخدم', 'Flying Gift Target Control')}
+                    </h4>
+                    <p className="text-[10px] text-white/50 mt-0.5 font-bold">
+                      {t('اضبط مكان وصول الهدية بالضبط في منتصف دائرة صورة المستخدم، مع حجمها وسرعتها.', 'Adjust exact landing spot at the center of the avatar circle, plus size and speed.')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLuckyFlyOffsetX(0);
+                      setLuckyFlyOffsetY(0);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-[9.5px] font-black text-white/80 shrink-0 active:scale-95 transition-all"
+                  >
+                    {t('إعادة للمنتصف (0,0)', 'Reset (0,0)')}
+                  </button>
+                </div>
+
+                {/* Live Interactive Preview Stage */}
+                <div className="relative h-[250px] rounded-2xl overflow-hidden border border-white/10 bg-gradient-to-b from-[#1a0d36] via-[#241046] to-[#120826] select-none">
+                  {/* Subtle coordinate badge */}
+                  <div
+                    dir="ltr"
+                    className="absolute top-2.5 left-2.5 z-30 px-2.5 py-1 rounded-full bg-black/45 border border-white/10 text-[9.5px] font-black text-purple-200"
+                  >
+                    X: {luckyFlyOffsetX}px | Y: {luckyFlyOffsetY}px
+                  </div>
+
+                  {/* Sample User Avatar Circle at top-center (center Y = 64px) */}
+                  <div
+                    className="absolute left-1/2 -translate-x-1/2 top-[32px] w-16 h-16 rounded-full border-2 border-purple-400/70 bg-gradient-to-br from-purple-700/60 to-pink-700/60 flex items-center justify-center shadow-[0_0_24px_rgba(168,85,247,0.35)]"
+                  >
+                    <i className="fas fa-user text-white/75 text-2xl"></i>
+                    {/* Center crosshair hairlines */}
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                      <div className="w-full h-px bg-white/35"></div>
+                    </div>
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                      <div className="h-full w-px bg-white/35"></div>
+                    </div>
+                    <div className="pointer-events-none absolute w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.95)]"></div>
+                  </div>
+                  <div className="absolute left-1/2 -translate-x-1/2 top-[102px] text-[9px] font-black text-white/55 whitespace-nowrap">
+                    {t('منتصف صورة المستخدم', 'User Avatar Center')}
+                  </div>
+
+                  {/* Sample Combo Button at bottom-center (center Y = 210px) */}
+                  <div className="absolute left-1/2 -translate-x-1/2 bottom-[18px] w-11 h-11 rounded-full border border-pink-400/60 bg-gradient-to-tr from-purple-600 to-pink-600 flex items-center justify-center shadow-[0_0_18px_rgba(236,72,153,0.45)] overflow-hidden">
+                    {luckyComboIcon ? (
+                      <img src={luckyComboIcon} alt="" className="w-full h-full object-contain" />
+                    ) : (
+                      <span className="text-[10px] font-black text-white">x1</span>
+                    )}
+                  </div>
+
+                  {/* Dashed trajectory guide from Combo center to target landing point */}
+                  <svg className="pointer-events-none absolute inset-0 w-full h-full" preserveAspectRatio="none">
+                    <line
+                      x1="50%"
+                      y1="210"
+                      x2={`calc(50% + ${luckyFlyOffsetX}px)`}
+                      y2={64 + luckyFlyOffsetY}
+                      stroke="rgba(244,114,182,0.38)"
+                      strokeWidth="1.5"
+                      strokeDasharray="4 4"
+                    />
+                  </svg>
+
+                  {/* Target landing dot at (center + offsetX, center + offsetY) */}
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: '50%',
+                      top: '64px',
+                      width: '10px',
+                      height: '10px',
+                      marginLeft: '-5px',
+                      marginTop: '-5px',
+                      transform: `translate3d(${luckyFlyOffsetX}px, ${luckyFlyOffsetY}px, 0)`
+                    }}
+                    className="pointer-events-none z-10 rounded-full border-2 border-yellow-300 bg-yellow-400/60 shadow-[0_0_10px_rgba(250,204,21,0.9)]"
+                  />
+
+                  {/* Flying Gift Preview Icon */}
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: '50%',
+                      top: luckyFlyPreviewPhase === 'start' ? '210px' : '64px',
+                      width: `${luckyFlySize}px`,
+                      height: `${luckyFlySize}px`,
+                      marginLeft: `${-luckyFlySize / 2}px`,
+                      marginTop: `${-luckyFlySize / 2}px`,
+                      transform:
+                        luckyFlyPreviewPhase === 'start'
+                          ? 'translate3d(0px, 0px, 0) scale(0.55)'
+                          : luckyFlyPreviewPhase === 'done'
+                          ? `translate3d(${luckyFlyOffsetX}px, ${luckyFlyOffsetY}px, 0) scale(0.05)`
+                          : `translate3d(${luckyFlyOffsetX}px, ${luckyFlyOffsetY}px, 0) scale(1)`,
+                      opacity: luckyFlyPreviewPhase === 'done' ? 0 : luckyFlyPreviewPhase === 'idle' ? 0.92 : 1,
+                      transition:
+                        luckyFlyPreviewPhase === 'start' || luckyFlyPreviewPhase === 'idle'
+                          ? 'none'
+                          : luckyFlyPreviewPhase === 'fly'
+                          ? `top ${luckyFlyDuration}ms cubic-bezier(0.22, 0.61, 0.36, 1), transform ${luckyFlyDuration}ms cubic-bezier(0.22, 0.61, 0.36, 1)`
+                          : 'transform 160ms ease-in, opacity 160ms ease-in',
+                      fontSize: `${Math.max(16, Math.round(luckyFlySize * 0.68))}px`
+                    }}
+                    className="pointer-events-none z-20 flex items-center justify-center leading-none drop-shadow-[0_0_14px_rgba(250,204,21,0.8)]"
+                  >
+                    🎁
+                  </div>
+                </div>
+
+                {/* Test Flight Replay Button */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    luckyFlyTimersRef.current.forEach(id => window.clearTimeout(id));
+                    luckyFlyTimersRef.current = [];
+                    setLuckyFlyPreviewPhase('start');
+                    const t1 = window.setTimeout(() => {
+                      requestAnimationFrame(() => {
+                        setLuckyFlyPreviewPhase('fly');
+                      });
+                    }, 30);
+                    const t2 = window.setTimeout(() => {
+                      setLuckyFlyPreviewPhase('done');
+                    }, 30 + luckyFlyDuration);
+                    const t3 = window.setTimeout(() => {
+                      setLuckyFlyPreviewPhase('idle');
+                    }, 30 + luckyFlyDuration + 320);
+                    luckyFlyTimersRef.current = [t1, t2, t3];
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-pink-500/25 to-purple-500/25 border border-pink-400/35 text-pink-200 text-[11px] font-black flex items-center justify-center gap-2 active:scale-95 transition-all"
+                >
+                  <i className="fas fa-paper-plane text-[10px]"></i>
+                  {t('تجربة الطيران', 'Test Flight')}
+                </button>
+
+                {/* Sliders */}
+                <div className="space-y-2.5">
+                  {/* Horizontal Offset X */}
+                  <div className="bg-black/25 px-3 py-2.5 rounded-xl border border-white/5 space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px] font-black">
+                      <span className="text-white/75">{t('تحريك نقطة الوصول يمين / يسار', 'Landing Offset (Left / Right)')}</span>
+                      <span className="text-pink-300" dir="ltr">{luckyFlyOffsetX}px</span>
+                    </div>
+                    <div className="flex items-center gap-2" dir="ltr">
+                      <button
+                        type="button"
+                        onClick={() => setLuckyFlyOffsetX(v => Math.max(-150, v - 3))}
+                        className="w-7 h-7 rounded-lg bg-purple-500/20 border border-purple-400/30 text-purple-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        -
+                      </button>
+                      <input
+                        type="range"
+                        min={-150}
+                        max={150}
+                        step={1}
+                        value={luckyFlyOffsetX}
+                        onChange={e => setLuckyFlyOffsetX(Number(e.target.value))}
+                        className="flex-1 accent-pink-500 cursor-pointer touch-none h-2"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setLuckyFlyOffsetX(v => Math.min(150, v + 3))}
+                        className="w-7 h-7 rounded-lg bg-purple-500/20 border border-purple-400/30 text-purple-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Vertical Offset Y */}
+                  <div className="bg-black/25 px-3 py-2.5 rounded-xl border border-white/5 space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px] font-black">
+                      <span className="text-white/75">{t('تحريك نقطة الوصول أعلى / أسفل', 'Landing Offset (Up / Down)')}</span>
+                      <span className="text-pink-300" dir="ltr">{luckyFlyOffsetY}px</span>
+                    </div>
+                    <div className="flex items-center gap-2" dir="ltr">
+                      <button
+                        type="button"
+                        onClick={() => setLuckyFlyOffsetY(v => Math.max(-150, v - 3))}
+                        className="w-7 h-7 rounded-lg bg-purple-500/20 border border-purple-400/30 text-purple-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        -
+                      </button>
+                      <input
+                        type="range"
+                        min={-150}
+                        max={150}
+                        step={1}
+                        value={luckyFlyOffsetY}
+                        onChange={e => setLuckyFlyOffsetY(Number(e.target.value))}
+                        className="flex-1 accent-pink-500 cursor-pointer touch-none h-2"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setLuckyFlyOffsetY(v => Math.min(150, v + 3))}
+                        className="w-7 h-7 rounded-lg bg-purple-500/20 border border-purple-400/30 text-purple-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Flying Gift Size */}
+                  <div className="bg-black/25 px-3 py-2.5 rounded-xl border border-white/5 space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px] font-black">
+                      <span className="text-white/75">{t('حجم الهدية الطائرة', 'Flying Gift Size')}</span>
+                      <span className="text-purple-300" dir="ltr">{luckyFlySize}px</span>
+                    </div>
+                    <div className="flex items-center gap-2" dir="ltr">
+                      <button
+                        type="button"
+                        onClick={() => setLuckyFlySize(v => Math.max(24, v - 4))}
+                        className="w-7 h-7 rounded-lg bg-purple-500/20 border border-purple-400/30 text-purple-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        -
+                      </button>
+                      <input
+                        type="range"
+                        min={24}
+                        max={110}
+                        step={2}
+                        value={luckyFlySize}
+                        onChange={e => setLuckyFlySize(Number(e.target.value))}
+                        className="flex-1 accent-purple-500 cursor-pointer touch-none h-2"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setLuckyFlySize(v => Math.min(110, v + 4))}
+                        className="w-7 h-7 rounded-lg bg-purple-500/20 border border-purple-400/30 text-purple-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Flight Duration */}
+                  <div className="bg-black/25 px-3 py-2.5 rounded-xl border border-white/5 space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px] font-black">
+                      <span className="text-white/75">{t('سرعة الطيران (مللي ثانية)', 'Flight Duration (ms)')}</span>
+                      <span className="text-purple-300" dir="ltr">{luckyFlyDuration}ms</span>
+                    </div>
+                    <div className="flex items-center gap-2" dir="ltr">
+                      <button
+                        type="button"
+                        onClick={() => setLuckyFlyDuration(v => Math.max(300, v - 50))}
+                        className="w-7 h-7 rounded-lg bg-purple-500/20 border border-purple-400/30 text-purple-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        -
+                      </button>
+                      <input
+                        type="range"
+                        min={300}
+                        max={1500}
+                        step={25}
+                        value={luckyFlyDuration}
+                        onChange={e => setLuckyFlyDuration(Number(e.target.value))}
+                        className="flex-1 accent-purple-500 cursor-pointer touch-none h-2"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setLuckyFlyDuration(v => Math.min(1500, v + 50))}
+                        className="w-7 h-7 rounded-lg bg-purple-500/20 border border-purple-400/30 text-purple-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <button
