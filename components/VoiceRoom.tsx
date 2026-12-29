@@ -662,7 +662,37 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
   const [isSendingGift, setIsSendingGift] = useState(false);
   const quantities = [1, 7, 38, 66, 188, 520, 1314, 2628];
 
+  // Lucky Gift Combo & Center Win Circle States
+  const [comboActive, setComboActive] = useState(false);
+  const [comboCount, setComboCount] = useState(0);
+  const [comboTimeLeft, setComboTimeLeft] = useState(0); // 0..100 progress percentage
+  const [comboGiftSnapshot, setComboGiftSnapshot] = useState<{
+    giftId: string;
+    quantity: number;
+    recipientIds: string[];
+    gift: Gift;
+  } | null>(null);
+  const [luckyWinCircle, setLuckyWinCircle] = useState<{
+    id: number;
+    amount: number;
+    multiplier: number;
+    giftIcon: string;
+  } | null>(null);
+  const comboTimerRef = useRef<any>(null);
+  const comboTickRef = useRef<any>(null);
+  const comboEndTimeRef = useRef<number>(0);
+  const luckyCircleTimerRef = useRef<any>(null);
+  const localCoinsRef = useRef<number>(0);
+  const currentUserDataRef = useRef<any>(null);
+  const giftTabRef = useRef<GiftTab>('normal');
+  const handleSendGiftRef = useRef<any>(null);
+
   const [designSettings, setDesignSettings] = useState<any>(null);
+  const designSettingsRef = useRef<any>(null);
+  const playedLuckySoundIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    designSettingsRef.current = designSettings;
+  }, [designSettings]);
   const [defaultImages, setDefaultImages] = useState<any>(null);
   const [dynamicEmojis, setDynamicEmojis] = useState<any[]>([]);
   const [dynamicGifts, setDynamicGifts] = useState<Gift[]>([]);
@@ -1206,6 +1236,25 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
             setTimeout(() => {
               setJoinNotifications(prev => prev.filter(item => item.id !== id));
             }, 3000);
+          }
+
+          // Play Lucky Win sound effect for ALL users in the room on every new lucky win
+          if (
+            docData.isLuckyWin &&
+            !playedLuckySoundIdsRef.current.has(change.doc.id)
+          ) {
+            playedLuckySoundIdsRef.current.add(change.doc.id);
+            const soundUrl = designSettingsRef.current?.luckyWinSoundUrl;
+            if (typeof soundUrl === 'string' && soundUrl.trim()) {
+              try {
+                const rawVol = typeof designSettingsRef.current?.luckyWinSoundVolume === 'number'
+                  ? designSettingsRef.current.luckyWinSoundVolume
+                  : 80;
+                const audio = new Audio(soundUrl.trim());
+                audio.volume = Math.max(0, Math.min(1, rawVol / 100));
+                audio.play().catch(() => {});
+              } catch {}
+            }
           }
         }
       });
@@ -1838,142 +1887,299 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
     }
   };
 
-  const handleSendGift = async () => {
-    if (sendingGiftRef.current || isSendingGift) return;
-    if (!selectedGiftId) return alert(t("يرجى اختيار هدية أولاً", "Please select a gift first"));
-    if (selectedUserIds.size === 0) return alert(t("يرجى اختيار شخص واحد على الأقل لإرسال الهدية", "Please select at least one recipient to send the gift"));
-    
-    const gift = dynamicGifts.find(g => g.id === selectedGiftId);
+  useEffect(() => {
+    currentUserDataRef.current = currentUserData;
+    if (typeof currentUserData?.coins === 'number') {
+      localCoinsRef.current = currentUserData.coins;
+    }
+  }, [currentUserData]);
+
+  useEffect(() => {
+    giftTabRef.current = giftTab;
+  }, [giftTab]);
+
+  useEffect(() => {
+    return () => {
+      if (comboTimerRef.current) clearTimeout(comboTimerRef.current);
+      if (comboTickRef.current) clearInterval(comboTickRef.current);
+      if (luckyCircleTimerRef.current) clearTimeout(luckyCircleTimerRef.current);
+    };
+  }, []);
+
+  const endCombo = () => {
+    setComboActive(false);
+    setComboCount(0);
+    setComboTimeLeft(0);
+    setComboGiftSnapshot(null);
+    if (comboTimerRef.current) {
+      clearTimeout(comboTimerRef.current);
+      comboTimerRef.current = null;
+    }
+    if (comboTickRef.current) {
+      clearInterval(comboTickRef.current);
+      comboTickRef.current = null;
+    }
+  };
+
+  const restartComboCountdown = () => {
+    const durationMs = 5000;
+    comboEndTimeRef.current = Date.now() + durationMs;
+    setComboTimeLeft(100);
+    if (comboTimerRef.current) clearTimeout(comboTimerRef.current);
+    if (comboTickRef.current) clearInterval(comboTickRef.current);
+
+    comboTickRef.current = setInterval(() => {
+      const remaining = comboEndTimeRef.current - Date.now();
+      if (remaining <= 0) {
+        endCombo();
+      } else {
+        setComboTimeLeft((remaining / durationMs) * 100);
+      }
+    }, 80);
+
+    comboTimerRef.current = setTimeout(() => {
+      endCombo();
+    }, durationMs);
+  };
+
+  const rollLuckyWin = (unitPrice: number, totalUnits: number, winChancePercent = 45): { winAmount: number; maxMultiplier: number } => {
+    const chance = Math.max(0, Math.min(100, winChancePercent)) / 100;
+    let winAmount = 0;
+    let maxMultiplier = 0;
+    const rollSingle = () => {
+      if (chance <= 0 || Math.random() >= chance) return 0;
+      const w = Math.random();
+      if (w < 0.0022) return 100;
+      if (w < 0.0078) return 50;
+      if (w < 0.0200) return 20;
+      if (w < 0.0489) return 10;
+      if (w < 0.1111) return 5;
+      if (w < 0.3556) return 2;
+      if (w < 0.6889) return 1;
+      return 0.5;
+    };
+
+    if (totalUnits <= 60) {
+      for (let i = 0; i < totalUnits; i++) {
+        const mult = rollSingle();
+        if (mult > 0) {
+          winAmount += Math.floor(unitPrice * mult);
+          if (mult > maxMultiplier) maxMultiplier = mult;
+        }
+      }
+    } else {
+      const chunks = 20;
+      const chunkVal = (unitPrice * totalUnits) / chunks;
+      for (let i = 0; i < chunks; i++) {
+        const mult = rollSingle();
+        if (mult > 0) {
+          winAmount += Math.floor(chunkVal * mult);
+          if (mult > maxMultiplier) maxMultiplier = mult;
+        }
+      }
+    }
+    return { winAmount, maxMultiplier };
+  };
+
+  const handleSendGift = async (override?: { giftId: string; quantity: number; recipientIds: string[]; isCombo?: boolean }) => {
+    if (sendingGiftRef.current) return;
+    const useGiftId = override?.giftId ?? selectedGiftId;
+    const useQty = override?.quantity ?? selectedQuantity;
+    const useRecipientIds = override?.recipientIds ?? Array.from(selectedUserIds);
+    const isComboPress = !!override?.isCombo;
+
+    if (!useGiftId) return alert(t("يرجى اختيار هدية أولاً", "Please select a gift first"));
+    if (useRecipientIds.length === 0) return alert(t("يرجى اختيار شخص واحد على الأقل لإرسال الهدية", "Please select at least one recipient to send the gift"));
+
+    const gift = dynamicGifts.find(g => g.id === useGiftId);
     if (!gift) return;
 
-    const totalRecipients = selectedUserIds.size;
-    const giftValue = gift.price * selectedQuantity;
+    const isLuckyGift = isComboPress || (gift as any).tab === 'lucky' || giftTabRef.current === 'lucky';
+    const totalRecipients = useRecipientIds.length;
+    const giftValue = gift.price * useQty;
     const totalCost = giftValue * totalRecipients;
+    const uData = currentUserDataRef.current || currentUserData;
+    const availableCoins = typeof localCoinsRef.current === 'number' && localCoinsRef.current >= 0
+      ? localCoinsRef.current
+      : (uData?.coins || 0);
 
-    if ((currentUserData?.coins || 0) < totalCost) {
-      return alert(t("رصيدك غير كافٍ لإرسال الهدية", "Your balance is insufficient to send the gift"));
+    if (availableCoins < totalCost) {
+      endCombo();
+      alert(t("رصيدك غير كافٍ لإرسال الهدية", "Your balance is insufficient to send the gift"));
+      return;
     }
 
+    const giftLuckyChance = typeof gift.luckyWinChance === 'number' ? gift.luckyWinChance : 45;
+    const { winAmount: luckyWinAmount, maxMultiplier } = isLuckyGift
+      ? rollLuckyWin(gift.price, useQty * totalRecipients, giftLuckyChance)
+      : { winAmount: 0, maxMultiplier: 0 };
+
+    const netCoinsDelta = luckyWinAmount - totalCost;
+    const optimisticNewCoins = Math.max(0, availableCoins + netCoinsDelta);
+    localCoinsRef.current = optimisticNewCoins;
+
     sendingGiftRef.current = true;
-    setIsSendingGift(true);
-    try {
-      // 1. تحديث بيانات المرسل (ثروة)
-      const newWealthXP = (currentUserData.wealthXP || 0) + totalCost;
-      const { level: newWealthLevel } = getWealthLevelInfo(newWealthXP);
-      
-      await updateDoc(doc(db, "users", user!.uid), {
-        coins: increment(-totalCost),
-        wealthXP: increment(totalCost),
-        wealthLevel: newWealthLevel
-      });
+    if (!isComboPress) setIsSendingGift(true);
 
-      // 1.5. تحديث ثروة البار للغرفة (20% من قيمة الهدية الكلية)
-      const barWealthIncrement = Math.floor(totalCost * 0.2);
-      if (barWealthIncrement > 0) {
-        try {
-          await updateDoc(doc(db, "rooms", currentRoom.id), {
-            barWealth: increment(barWealthIncrement)
-          });
-        } catch (err) {
-          console.error("Error updating room bar wealth:", err);
-        }
-      }
-
-      // 2. تحديث بيانات المستقبلين (جاذبية + ماس)
-      const diamondValue = Math.floor(giftValue * 0.3);
-      for (const recipientId of Array.from(selectedUserIds)) {
-        const recipientRef = doc(db, "users", recipientId);
-        const recipientSnap = await getDoc(recipientRef);
-        if (recipientSnap.exists()) {
-          const rData = recipientSnap.data();
-          const newCharismaXP = (rData.charismaXP || 0) + giftValue;
-          const { level: newCharismaLevel } = getCharismaLevelInfo(newCharismaXP);
-          
-          await updateDoc(recipientRef, {
-            charismaXP: increment(giftValue),
-            charismaLevel: newCharismaLevel,
-            diamonds: increment(diamondValue)
-          });
-        }
-
-        // Also update recipient's mic document in Firestore if they are on a mic!
-        const micIndex = micStates.findIndex(m => m?.user?.uid === recipientId);
-        if (micIndex !== -1) {
-          try {
-            await updateDoc(doc(db, "rooms", currentRoom.id, "mics", micIndex.toString()), {
-              receivedCoins: increment(giftValue)
-            });
-          } catch (err) {
-            console.error("Error updating recipient's mic coins in Firestore:", err);
-          }
-        }
-      }
-
-      setMicStates(prev => prev.map(mic => {
-        if (mic?.user && selectedUserIds.has(mic.user.uid)) {
-          return {
-            ...mic,
-            receivedCoins: (mic.receivedCoins || 0) + giftValue
-          };
-        }
-        return mic;
-      }));
-
-      const recipientNames = Array.from(selectedUserIds).map(uid => {
-        const p = allPresentUsers.find(u => u.uid === uid);
-        return p?.displayName || t("مستخدم", "User");
-      }).join(language === 'ar' ? '، ' : ', ');
-
-      const giftMsg = {
-        userId: user!.uid,
-        userName: currentUserData?.displayName || t('أنا', 'Me'),
-        text: language === 'ar' 
-          ? `أرسل ${selectedQuantity} ${gift.name} إلى ${recipientNames}` 
-          : `sent ${selectedQuantity} ${gift.name} to ${recipientNames}`, 
-        type: 'gift',
-        giftName: gift.name,
-        giftAnimation: gift.animation || null,
-        userAvatar: currentUserData?.photoURL || user?.photoURL || '',
-        isVerified: !!currentUserData?.isVerified,
-        createdAt: serverTimestamp()
-      };
-      
-      await addDoc(collection(db, "rooms", currentRoom.id, "chat"), giftMsg);
-
-      try {
-        await addDoc(collection(db, "rooms", currentRoom.id, "giftLogs"), {
-          senderUid: user!.uid,
-          senderName: currentUserData?.displayName || t("مستخدم", "User"),
-          senderAvatar: currentUserData?.animatedAvatar || currentUserData?.photoURL || '',
-          senderCustomId: currentUserData?.customId || user!.uid.substring(0, 8),
-          senderCustomIdIcon: currentUserData?.customIdIcon || '',
-          senderIdOffsetX: currentUserData?.profileIdOffsetX ?? currentUserData?.idOffsetX ?? 28,
-          senderIdOffsetY: currentUserData?.profileIdOffsetY ?? currentUserData?.idOffsetY ?? 0.5,
-          senderIdFontSize: currentUserData?.profileIdFontSize ?? currentUserData?.idFontSize ?? 11,
-          amount: totalCost,
-          createdAt: serverTimestamp()
-        });
-      } catch (logErr) {
-        console.error("Error writing gift log:", logErr);
-      }
-
-      if (isEffectsEnabled && gift.animation) {
-        setIsGiftMinimized(false); 
-        setActiveGiftEffect({ url: gift.animation, id: Date.now() });
-      }
-
-      setShowGifts(false);
+    // Always close the gift list immediately on send
+    setShowGifts(false);
+    if (!isComboPress) {
       setSelectedUserIds(new Set());
       setSelectedGiftId(null);
       setSelectedQuantity(1);
+    }
+
+    // Optimistic UI updates (instant response)
+    setCurrentUserData((prev: any) => prev ? {
+      ...prev,
+      coins: optimisticNewCoins,
+      wealthXP: (prev.wealthXP || 0) + totalCost
+    } : prev);
+
+    const recipientIdSet = new Set(useRecipientIds);
+    setMicStates(prev => prev.map(mic => {
+      if (mic?.user && recipientIdSet.has(mic.user.uid)) {
+        return { ...mic, receivedCoins: (mic.receivedCoins || 0) + giftValue };
+      }
+      return mic;
+    }));
+
+    if (isLuckyGift) {
+      setComboGiftSnapshot({ giftId: gift.id, quantity: useQty, recipientIds: useRecipientIds, gift });
+      setComboActive(true);
+      setComboCount(prev => (isComboPress ? prev + 1 : 1));
+      restartComboCountdown();
+
+      if (luckyWinAmount > 0 && maxMultiplier > 0) {
+        setLuckyWinCircle({
+          id: Date.now() + Math.random(),
+          amount: luckyWinAmount,
+          multiplier: maxMultiplier,
+          giftIcon: gift.icon
+        });
+        if (luckyCircleTimerRef.current) clearTimeout(luckyCircleTimerRef.current);
+        luckyCircleTimerRef.current = setTimeout(() => {
+          setLuckyWinCircle(null);
+        }, 2300);
+      }
+    } else {
+      endCombo();
+    }
+
+    if (isEffectsEnabled && gift.animation && !isComboPress) {
+      setIsGiftMinimized(false);
+      setActiveGiftEffect({ url: gift.animation, id: Date.now() });
+    }
+
+    try {
+      const newWealthXP = (uData?.wealthXP || 0) + totalCost;
+      const { level: newWealthLevel } = getWealthLevelInfo(newWealthXP);
+      const barWealthIncrement = Math.floor(totalCost * 0.2);
+      const diamondValue = Math.floor(giftValue * 0.3);
+
+      const writes: Promise<any>[] = [
+        updateDoc(doc(db, "users", user!.uid), {
+          coins: increment(netCoinsDelta),
+          wealthXP: increment(totalCost),
+          wealthLevel: newWealthLevel
+        })
+      ];
+
+      if (barWealthIncrement > 0) {
+        writes.push(
+          updateDoc(doc(db, "rooms", currentRoom.id), {
+            barWealth: increment(barWealthIncrement)
+          }).catch(err => console.error("Error updating room bar wealth:", err))
+        );
+      }
+
+      useRecipientIds.forEach(recipientId => {
+        writes.push(
+          updateDoc(doc(db, "users", recipientId), {
+            charismaXP: increment(giftValue),
+            diamonds: increment(diamondValue)
+          }).catch(err => console.error("Error updating recipient:", err))
+        );
+
+        const micIndex = micStates.findIndex(m => m?.user?.uid === recipientId);
+        if (micIndex !== -1) {
+          writes.push(
+            updateDoc(doc(db, "rooms", currentRoom.id, "mics", micIndex.toString()), {
+              receivedCoins: increment(giftValue)
+            }).catch(err => console.error("Error updating recipient's mic coins in Firestore:", err))
+          );
+        }
+      });
+
+      await Promise.all(writes);
+
+      const recipientNames = useRecipientIds.map(uid => {
+        const p = allPresentUsersRef.current.find(u => u.uid === uid);
+        return p?.displayName || t("مستخدم", "User");
+      }).join(language === 'ar' ? '، ' : ', ');
+
+      const isLuckyWin = luckyWinAmount > 0 && maxMultiplier > 0;
+      const shouldPostChat = !isComboPress || isLuckyWin;
+      if (shouldPostChat) {
+        const senderName = uData?.displayName || user?.displayName || t('مستخدم', 'User');
+        const formattedWin = luckyWinAmount.toLocaleString('en-US');
+        const chatText = isLuckyWin
+          ? (language === 'ar'
+            ? `مبارك! فاز ${senderName} بـ ${formattedWin} كوينز (مضاعف \u200EX${maxMultiplier}\u200E) من هدية الحظ ${gift.name}`
+            : `Congrats! ${senderName} won ${formattedWin} coins (X${maxMultiplier}) from lucky gift ${gift.name}`)
+          : (language === 'ar'
+            ? `أرسل ${useQty} ${gift.name} إلى ${recipientNames}`
+            : `sent ${useQty} ${gift.name} to ${recipientNames}`);
+        void addDoc(collection(db, "rooms", currentRoom.id, "chat"), {
+          userId: user!.uid,
+          userName: uData?.displayName || t('أنا', 'Me'),
+          text: chatText,
+          type: 'gift',
+          isLuckyWin,
+          giftName: gift.name,
+          giftAnimation: gift.animation || null,
+          userAvatar: uData?.photoURL || user?.photoURL || '',
+          isVerified: !!uData?.isVerified,
+          createdAt: serverTimestamp()
+        }).catch(err => console.error("Error writing gift chat:", err));
+      }
+
+      void addDoc(collection(db, "rooms", currentRoom.id, "giftLogs"), {
+        senderUid: user!.uid,
+        senderName: uData?.displayName || t("مستخدم", "User"),
+        senderAvatar: uData?.animatedAvatar || uData?.photoURL || '',
+        senderCustomId: uData?.customId || user!.uid.substring(0, 8),
+        senderCustomIdIcon: uData?.customIdIcon || '',
+        senderIdOffsetX: uData?.profileIdOffsetX ?? uData?.idOffsetX ?? 28,
+        senderIdOffsetY: uData?.profileIdOffsetY ?? uData?.idOffsetY ?? 0.5,
+        senderIdFontSize: uData?.profileIdFontSize ?? uData?.idFontSize ?? 11,
+        amount: totalCost,
+        createdAt: serverTimestamp()
+      }).catch(logErr => console.error("Error writing gift log:", logErr));
 
     } catch (err) {
       console.error(err);
-      alert(t("حدث خطأ أثناء إرسال الهدية", "An error occurred while sending the gift"));
+      if (!isComboPress) {
+        alert(t("حدث خطأ أثناء إرسال الهدية", "An error occurred while sending the gift"));
+      }
     } finally {
       sendingGiftRef.current = false;
-      setIsSendingGift(false);
+      if (!isComboPress) setIsSendingGift(false);
     }
+  };
+
+  useEffect(() => {
+    handleSendGiftRef.current = handleSendGift;
+  });
+
+  const handleComboPress = () => {
+    if (!comboGiftSnapshot) return;
+    void handleSendGiftRef.current?.({
+      giftId: comboGiftSnapshot.giftId,
+      quantity: comboGiftSnapshot.quantity,
+      recipientIds: comboGiftSnapshot.recipientIds,
+      isCombo: true
+    });
   };
 
   const sendGifEmoji = async (url: string) => {
@@ -2702,11 +2908,6 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
               <div key={msg.id} className="flex flex-col items-start gap-1 animate-in slide-in-from-right duration-300">
                 <span className="font-black text-[10px] text-purple-300/80 mr-2 flex items-center gap-1">
                   {isMe ? t('أنا', 'Me') : msg.userName}
-                  {((isMe && currentUserData?.isVerified) || msg.isVerified) && (
-                    <svg className="w-3 h-3 text-blue-500 fill-current inline-block flex-shrink-0" viewBox="0 0 24 24" title="حساب موثق">
-                      <path d="M23 12l-2.44-2.78.34-3.68-3.61-.82-1.89-3.18L12 3 8.6 1.54 6.71 4.72l-3.61.81.34 3.68L1 12l2.44 2.78-.34 3.69 3.61.82 1.89 3.18L12 21l3.4 1.46 1.89-3.18 3.61-.82-.34-3.68L23 12zm-13 5l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z" />
-                    </svg>
-                  )}
                 </span>
                 {msg.chatBubble && !msg.image && msg.type !== 'gift' ? (
                   <ChatBubbleFrame
@@ -2722,20 +2923,56 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
                       {renderMessageText(msg.text)}
                     </span>
                   </ChatBubbleFrame>
-                ) : (
-                  <div className={`bg-black/20 backdrop-blur-sm px-3 py-2 rounded-xl max-w-[85%] shadow-sm overflow-hidden ${msg.type === 'gift' ? 'border border-yellow-500/30 bg-yellow-500/5' : ''}`}>
-                    {msg.image ? (
-                      <img src={msg.image} className="max-w-full max-h-32 object-contain rounded-lg" alt="emoji" />
-                    ) : (
-                      <span 
-                        dir="rtl" 
-                        className={`text-[12px] leading-tight text-right block w-full select-text ${msg.type === 'gift' ? 'text-yellow-400 font-black' : 'text-white/95'}`}
-                      >
-                        {renderMessageText(msg.text)}
-                      </span>
-                    )}
-                  </div>
-                )}
+                ) : (() => {
+                  const isLuckyWinMsg = !!msg.isLuckyWin || (msg.type === 'gift' && typeof msg.text === 'string' && (msg.text.includes('هدية الحظ') || msg.text.includes('lucky gift')));
+                  const luckyBgOpacity = typeof designSettings?.luckyMsgOpacity === 'number' ? designSettings.luckyMsgOpacity : 10;
+                  const luckyBlurPx = typeof designSettings?.luckyMsgBlur === 'number' ? designSettings.luckyMsgBlur : 4;
+                  const luckyWeight = typeof designSettings?.luckyMsgFontWeight === 'number' ? designSettings.luckyMsgFontWeight : 500;
+                  const luckyColor = typeof designSettings?.luckyMsgTextColor === 'string' && designSettings.luckyMsgTextColor ? designSettings.luckyMsgTextColor : '#FFFFFF';
+                  return (
+                    <div
+                      className={
+                        isLuckyWinMsg
+                          ? 'px-3 py-2 rounded-xl max-w-[85%] overflow-hidden'
+                          : `bg-black/20 backdrop-blur-sm px-3 py-2 rounded-xl max-w-[85%] shadow-sm overflow-hidden ${msg.type === 'gift' ? 'border border-yellow-500/30 bg-yellow-500/5' : ''}`
+                      }
+                      style={
+                        isLuckyWinMsg
+                          ? {
+                              backgroundColor: `rgba(255, 255, 255, ${Math.max(0, Math.min(100, luckyBgOpacity)) / 100})`,
+                              backdropFilter: `blur(${luckyBlurPx}px)`,
+                              WebkitBackdropFilter: `blur(${luckyBlurPx}px)`
+                            }
+                          : undefined
+                      }
+                    >
+                      {msg.image ? (
+                        <img src={msg.image} className="max-w-full max-h-32 object-contain rounded-lg" alt="emoji" />
+                      ) : (
+                        <span
+                          dir="rtl"
+                          className={`text-[12px] leading-tight text-right block w-full select-text ${
+                            isLuckyWinMsg
+                              ? ''
+                              : msg.type === 'gift'
+                              ? 'text-yellow-400 font-black'
+                              : 'text-white/95'
+                          }`}
+                          style={
+                            isLuckyWinMsg
+                              ? {
+                                  color: luckyColor,
+                                  fontWeight: luckyWeight
+                                }
+                              : undefined
+                          }
+                        >
+                          {renderMessageText(msg.text)}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}
@@ -4017,13 +4254,187 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
                          </div>
                        )}
                     </div>
-                    <button onClick={handleSendGift} className="basis-1/2 h-full bg-[#2d1252]/85 text-white text-[9.5px] font-black border-r border-[#2d1252]/60 transition-all">{t("إرسال", "Send")}</button>
+                    <button onClick={() => handleSendGift()} disabled={isSendingGift} className="basis-1/2 h-full bg-[#2d1252]/85 text-white text-[9.5px] font-black border-r border-[#2d1252]/60 transition-all disabled:opacity-50">{t("إرسال", "Send")}</button>
                  </div>
               </div>
             </div>
           </div>
         </>
       )}
+
+      {/* Center-Room Glowing Lucky Win Circle (Custom 4-Tier Circles from AdminPanel + Pulse) */}
+      {luckyWinCircle && (() => {
+        const m = luckyWinCircle.multiplier;
+        const t1 = designSettings?.luckyCircleTier1 || '';
+        const t2 = designSettings?.luckyCircleTier2 || '';
+        const t3 = designSettings?.luckyCircleTier3 || '';
+        const t4 = designSettings?.luckyCircleTier4 || '';
+        const activeTierKey: 'tier1' | 'tier2' | 'tier3' | 'tier4' =
+          m >= 100 ? (t4 ? 'tier4' : t3 ? 'tier3' : t2 ? 'tier2' : 'tier1') :
+          m >= 20 ? (t3 ? 'tier3' : t2 ? 'tier2' : 'tier1') :
+          m >= 5 ? (t2 ? 'tier2' : 'tier1') :
+          'tier1';
+        const customCircleUrl =
+          m >= 100 ? (t4 || t3 || t2 || t1 || null) :
+          m >= 20 ? (t3 || t2 || t1 || null) :
+          m >= 5 ? (t2 || t1 || null) :
+          (t1 || null);
+
+        const tierCfg = designSettings?.luckyCircleConfigs?.[activeTierKey] || {};
+        const fallbackCircleSize = typeof designSettings?.luckyCircleIconSize === 'number' ? designSettings.luckyCircleIconSize : 240;
+        const fallbackMultSize = typeof designSettings?.luckyCircleTextSize === 'number' ? designSettings.luckyCircleTextSize : 20;
+        const circleSize = typeof tierCfg.size === 'number' ? tierCfg.size : fallbackCircleSize;
+        const circleTextSize = typeof tierCfg.multSize === 'number' ? tierCfg.multSize : fallbackMultSize;
+        const multOffsetX = typeof tierCfg.multOffsetX === 'number' ? tierCfg.multOffsetX : 0;
+        const multOffsetY = typeof tierCfg.multOffsetY === 'number' ? tierCfg.multOffsetY : 0;
+        const coinsTextSize = typeof tierCfg.coinsSize === 'number' ? tierCfg.coinsSize : Math.max(8, Math.round(circleTextSize * 0.5));
+        const coinsPadX = typeof tierCfg.coinsPadX === 'number' ? tierCfg.coinsPadX : 10;
+        const coinsOffsetX = typeof tierCfg.coinsOffsetX === 'number' ? tierCfg.coinsOffsetX : 0;
+        const coinsOffsetY = typeof tierCfg.coinsOffsetY === 'number' ? tierCfg.coinsOffsetY : 0;
+
+        return (
+          <div
+            key={luckyWinCircle.id}
+            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[1200] pointer-events-none animate-in zoom-in-75 fade-in duration-200 select-none"
+            dir="rtl"
+          >
+            {customCircleUrl ? (
+              <div
+                className="relative flex items-center justify-center shrink-0 aspect-square animate-lucky-pulse"
+                style={{ width: circleSize, height: circleSize }}
+              >
+                <img
+                  src={customCircleUrl}
+                  alt={`x${m}`}
+                  draggable={false}
+                  className="w-full h-full object-contain pointer-events-none select-none drop-shadow-[0_0_28px_rgba(168,85,247,0.55)]"
+                />
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 pointer-events-none px-4 text-center leading-none">
+                  <span
+                    className="font-black text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]"
+                    style={{
+                      fontSize: circleTextSize,
+                      transform: `translate(${multOffsetX}px, ${multOffsetY}px)`
+                    }}
+                  >
+                    x{luckyWinCircle.multiplier}
+                  </span>
+                  <div
+                    className="flex items-center gap-1 rounded-full bg-black/55 border border-yellow-300/35 text-white font-black drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]"
+                    style={{
+                      fontSize: coinsTextSize,
+                      paddingLeft: coinsPadX,
+                      paddingRight: coinsPadX,
+                      paddingTop: 3,
+                      paddingBottom: 3,
+                      transform: `translate(${coinsOffsetX}px, ${coinsOffsetY}px)`
+                    }}
+                  >
+                    <i className="fas fa-coins text-yellow-400 drop-shadow-[0_0_4px_rgba(250,204,21,0.55)]" style={{ fontSize: Math.max(7, coinsTextSize - 1) }}></i>
+                    <span>+{luckyWinCircle.amount.toLocaleString('en-US')}</span>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="relative w-40 h-40 rounded-full flex flex-col items-center justify-center bg-gradient-to-br from-yellow-300 via-amber-500 to-orange-600 border-4 border-yellow-100/80 shadow-[0_0_46px_rgba(250,204,21,0.75)] animate-lucky-pulse">
+                <div className="w-[144px] h-[144px] rounded-full bg-gradient-to-b from-[#2b1005]/85 via-[#1c0904]/90 to-[#2b1005]/85 border border-yellow-300/50 flex flex-col items-center justify-center px-3 text-center leading-none">
+                  <div className="w-8 h-8 flex items-center justify-center mb-0.5 text-xl">
+                    {luckyWinCircle.giftIcon?.startsWith('http') ? (
+                      <img src={luckyWinCircle.giftIcon} className="w-7 h-7 object-contain" alt="" />
+                    ) : (
+                      luckyWinCircle.giftIcon
+                    )}
+                  </div>
+                  <span className="text-[10px] font-black text-yellow-200/90">
+                    {t("مضاعفة الحظ!", "Lucky Win!")}
+                  </span>
+                  <span className="text-3xl font-black bg-gradient-to-b from-yellow-100 via-yellow-300 to-amber-500 bg-clip-text text-transparent leading-tight drop-shadow mt-0.5">
+                    x{luckyWinCircle.multiplier}
+                  </span>
+                  <div className="flex items-center gap-1 mt-1 px-2.5 py-0.5 rounded-full bg-yellow-400/20 border border-yellow-300/40 text-yellow-200 font-black text-xs">
+                    <i className="fas fa-coins text-[10px] text-yellow-300"></i>
+                    <span>+{luckyWinCircle.amount.toLocaleString('en-US')}</span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Bottom-Center Lucky Combo Button (Custom Icon from AdminPanel + App-Colored Timer Bar) */}
+      {comboActive && comboGiftSnapshot && (() => {
+        const comboIconSize = typeof designSettings?.luckyComboIconSize === 'number' ? designSettings.luckyComboIconSize : 96;
+        const comboTextSize = typeof designSettings?.luckyComboTextSize === 'number' ? designSettings.luckyComboTextSize : 24;
+        const comboSecondsSize = Math.max(9, Math.round(comboTextSize * 0.46));
+
+        return (
+          <div
+            className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[1150] flex flex-col items-center gap-1.5 animate-in zoom-in-90 fade-in duration-200 select-none"
+            dir="rtl"
+          >
+            <button
+              type="button"
+              onClick={handleComboPress}
+              className="relative flex flex-col items-center justify-center active:scale-90 transition-transform focus:outline-none"
+            >
+              {designSettings?.luckyComboIcon ? (
+                <div
+                  className="relative flex items-center justify-center shrink-0 aspect-square"
+                  style={{ width: comboIconSize, height: comboIconSize }}
+                >
+                  <img
+                    src={designSettings.luckyComboIcon}
+                    alt={t("كومبو", "COMBO")}
+                    draggable={false}
+                    className="w-full h-full object-contain pointer-events-none select-none drop-shadow-[0_0_18px_rgba(168,85,247,0.6)]"
+                  />
+                  <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none leading-none">
+                    <span
+                      className="font-black text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]"
+                      style={{ fontSize: comboTextSize }}
+                    >
+                      x{comboCount}
+                    </span>
+                    <span
+                      className="font-black text-purple-100 mt-0.5 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]"
+                      style={{ fontSize: comboSecondsSize }}
+                    >
+                      {Math.max(1, Math.ceil((comboTimeLeft / 100) * 5))}s
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center px-3 py-1 leading-none">
+                  <span className="text-[11px] font-black text-purple-300 tracking-wide drop-shadow">
+                    {t("كومبو", "COMBO")}
+                  </span>
+                  <span
+                    className="font-black bg-gradient-to-r from-purple-300 via-fuchsia-300 to-pink-300 bg-clip-text text-transparent leading-tight drop-shadow"
+                    style={{ fontSize: Math.max(18, comboTextSize) }}
+                  >
+                    x{comboCount}
+                  </span>
+                  <span
+                    className="font-black text-purple-200/90 mt-0.5 drop-shadow"
+                    style={{ fontSize: comboSecondsSize }}
+                  >
+                    {Math.max(1, Math.ceil((comboTimeLeft / 100) * 5))}s
+                  </span>
+                </div>
+              )}
+
+              {/* App-Colored 5-Second Countdown Timer Bar */}
+              <div className="mt-2 w-24 h-2 rounded-full bg-[#160828]/80 border border-purple-400/30 overflow-hidden shadow-[0_0_14px_rgba(168,85,247,0.45)]">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-purple-500 via-fuchsia-500 to-pink-500 transition-[width] duration-75 ease-linear"
+                  style={{ width: `${Math.max(0, Math.min(100, comboTimeLeft))}%` }}
+                />
+              </div>
+            </button>
+          </div>
+        );
+      })()}
 
       {/* SENSATIONAL HIGH-TECH GLASSMORPHISM AUDIO PLAYER OVERLAY */}
       {showMusicModal && (

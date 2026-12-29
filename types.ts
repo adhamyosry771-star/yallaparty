@@ -31,6 +31,8 @@ export interface Gift {
   price: number;
   icon: string;
   animation?: string;
+  tab?: string;
+  luckyWinChance?: number;
 }
 
 export interface ChatMessage {

@@ -40,8 +40,64 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
   const [globalTrophyItemBg, setGlobalTrophyItemBg] = useState('');
   const [globalTrophyTabActiveBg, setGlobalTrophyTabActiveBg] = useState('');
 
-  const [adminTab, setAdminTab] = useState<'users' | 'news' | 'banners' | 'secretClubBanners' | 'secretClubBg' | 'bgs' | 'rooms' | 'secretClubRooms' | 'trophyBg' | 'design' | 'messages' | 'store' | 'emojis' | 'gifts' | 'support' | 'cp' | 'fruits' | 'reports' | 'mainImages' | 'agencyDesign' | 'carnival' | 'roomFrames' | 'roomCenters' | 'wealthDesign' | 'charismaDesign' | 'topFramesDesign' | 'menuButtonsDesign'>('users');
+  const [adminTab, setAdminTab] = useState<'users' | 'news' | 'banners' | 'secretClubBanners' | 'secretClubBg' | 'bgs' | 'rooms' | 'secretClubRooms' | 'trophyBg' | 'design' | 'messages' | 'store' | 'emojis' | 'gifts' | 'support' | 'cp' | 'fruits' | 'reports' | 'mainImages' | 'agencyDesign' | 'carnival' | 'roomFrames' | 'roomCenters' | 'wealthDesign' | 'charismaDesign' | 'topFramesDesign' | 'menuButtonsDesign' | 'luckyDesigns'>('users');
   
+  // Lucky Designs (تصاميم المحظوظه)
+  const [luckyComboIcon, setLuckyComboIcon] = useState('');
+  const [luckyComboIconSize, setLuckyComboIconSize] = useState<number>(96);
+  const [luckyComboTextSize, setLuckyComboTextSize] = useState<number>(24);
+  const [luckyCircleTier1, setLuckyCircleTier1] = useState('');
+  const [luckyCircleTier2, setLuckyCircleTier2] = useState('');
+  const [luckyCircleTier3, setLuckyCircleTier3] = useState('');
+  const [luckyCircleTier4, setLuckyCircleTier4] = useState('');
+  const [luckyCircleIconSize, setLuckyCircleIconSize] = useState<number>(240);
+  const [luckyCircleTextSize, setLuckyCircleTextSize] = useState<number>(20);
+  type LuckyCircleTierConfig = {
+    size: number;
+    multSize: number;
+    multOffsetX: number;
+    multOffsetY: number;
+    coinsSize: number;
+    coinsPadX: number;
+    coinsOffsetX: number;
+    coinsOffsetY: number;
+  };
+  const defaultLuckyCircleConfig: LuckyCircleTierConfig = {
+    size: 240,
+    multSize: 20,
+    multOffsetX: 0,
+    multOffsetY: 0,
+    coinsSize: 11,
+    coinsPadX: 10,
+    coinsOffsetX: 0,
+    coinsOffsetY: 0
+  };
+  const [luckyCircleConfigs, setLuckyCircleConfigs] = useState<Record<'tier1' | 'tier2' | 'tier3' | 'tier4', LuckyCircleTierConfig>>({
+    tier1: { ...defaultLuckyCircleConfig },
+    tier2: { ...defaultLuckyCircleConfig },
+    tier3: { ...defaultLuckyCircleConfig },
+    tier4: { ...defaultLuckyCircleConfig }
+  });
+  const updateLuckyCircleConfig = (
+    tierKey: 'tier1' | 'tier2' | 'tier3' | 'tier4',
+    field: keyof LuckyCircleTierConfig,
+    value: number
+  ) => {
+    setLuckyCircleConfigs(prev => ({
+      ...prev,
+      [tierKey]: {
+        ...prev[tierKey],
+        [field]: value
+      }
+    }));
+  };
+  const [luckyMsgOpacity, setLuckyMsgOpacity] = useState<number>(10);
+  const [luckyMsgBlur, setLuckyMsgBlur] = useState<number>(4);
+  const [luckyMsgFontWeight, setLuckyMsgFontWeight] = useState<number>(500);
+  const [luckyMsgTextColor, setLuckyMsgTextColor] = useState<string>('#FFFFFF');
+  const [luckyWinSoundUrl, setLuckyWinSoundUrl] = useState<string>('');
+  const [luckyWinSoundVolume, setLuckyWinSoundVolume] = useState<number>(80);
+
   // Top Frames / Podium Frames (اطارات التوبات)
   const [top1PodiumFrame, setTop1PodiumFrame] = useState('');
   const [top2PodiumFrame, setTop2PodiumFrame] = useState('');
@@ -186,6 +242,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
   const [giftIcon, setGiftIcon] = useState('');
   const [giftAnimation, setGiftAnimation] = useState('');
   const [giftCategory, setGiftCategory] = useState('normal');
+  const [giftLuckyChance, setGiftLuckyChance] = useState<number>(45);
+  const [editingGift, setEditingGift] = useState<any | null>(null);
+  const [isSavingGiftEdit, setIsSavingGiftEdit] = useState(false);
 
   // Grant States
   const [grantType, setGrantType] = useState<'frame' | 'entry' | 'background' | 'profileCard' | 'chatBubble'>('frame');
@@ -357,6 +416,41 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
         setWaveRoomIcon(data.waveRoomIcon || null);
         setGiftButtonIcon(data.giftButtonIcon || null);
         setGamesButtonIcon(data.gamesButtonIcon || null);
+        setLuckyComboIcon(data.luckyComboIcon || '');
+        setLuckyComboIconSize(typeof data.luckyComboIconSize === 'number' ? data.luckyComboIconSize : 96);
+        setLuckyComboTextSize(typeof data.luckyComboTextSize === 'number' ? data.luckyComboTextSize : 24);
+        setLuckyCircleTier1(data.luckyCircleTier1 || '');
+        setLuckyCircleTier2(data.luckyCircleTier2 || '');
+        setLuckyCircleTier3(data.luckyCircleTier3 || '');
+        setLuckyCircleTier4(data.luckyCircleTier4 || '');
+        const loadedCircleSize = typeof data.luckyCircleIconSize === 'number' ? data.luckyCircleIconSize : 240;
+        const loadedCircleText = typeof data.luckyCircleTextSize === 'number' ? data.luckyCircleTextSize : 20;
+        const loadedCoinsSize = Math.max(8, Math.round(loadedCircleText * 0.5));
+        setLuckyCircleIconSize(loadedCircleSize);
+        setLuckyCircleTextSize(loadedCircleText);
+        const savedTierCfgs = data.luckyCircleConfigs || {};
+        const resolveTierCfg = (key: 'tier1' | 'tier2' | 'tier3' | 'tier4'): LuckyCircleTierConfig => ({
+          size: typeof savedTierCfgs[key]?.size === 'number' ? savedTierCfgs[key].size : loadedCircleSize,
+          multSize: typeof savedTierCfgs[key]?.multSize === 'number' ? savedTierCfgs[key].multSize : loadedCircleText,
+          multOffsetX: typeof savedTierCfgs[key]?.multOffsetX === 'number' ? savedTierCfgs[key].multOffsetX : 0,
+          multOffsetY: typeof savedTierCfgs[key]?.multOffsetY === 'number' ? savedTierCfgs[key].multOffsetY : 0,
+          coinsSize: typeof savedTierCfgs[key]?.coinsSize === 'number' ? savedTierCfgs[key].coinsSize : loadedCoinsSize,
+          coinsPadX: typeof savedTierCfgs[key]?.coinsPadX === 'number' ? savedTierCfgs[key].coinsPadX : 10,
+          coinsOffsetX: typeof savedTierCfgs[key]?.coinsOffsetX === 'number' ? savedTierCfgs[key].coinsOffsetX : 0,
+          coinsOffsetY: typeof savedTierCfgs[key]?.coinsOffsetY === 'number' ? savedTierCfgs[key].coinsOffsetY : 0
+        });
+        setLuckyCircleConfigs({
+          tier1: resolveTierCfg('tier1'),
+          tier2: resolveTierCfg('tier2'),
+          tier3: resolveTierCfg('tier3'),
+          tier4: resolveTierCfg('tier4')
+        });
+        setLuckyMsgOpacity(typeof data.luckyMsgOpacity === 'number' ? data.luckyMsgOpacity : 10);
+        setLuckyMsgBlur(typeof data.luckyMsgBlur === 'number' ? data.luckyMsgBlur : 4);
+        setLuckyMsgFontWeight(typeof data.luckyMsgFontWeight === 'number' ? data.luckyMsgFontWeight : 500);
+        setLuckyMsgTextColor(typeof data.luckyMsgTextColor === 'string' && data.luckyMsgTextColor ? data.luckyMsgTextColor : '#FFFFFF');
+        setLuckyWinSoundUrl(typeof data.luckyWinSoundUrl === 'string' ? data.luckyWinSoundUrl : '');
+        setLuckyWinSoundVolume(typeof data.luckyWinSoundVolume === 'number' ? data.luckyWinSoundVolume : 80);
         setRoomFrameTop1(data.roomFrameTop1 || '');
         setRoomFrameTop2(data.roomFrameTop2 || '');
         setRoomFrameTop3(data.roomFrameTop3 || '');
@@ -735,6 +829,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
         icon: giftIcon,
         animation: giftAnimation || null,
         tab: giftCategory,
+        luckyWinChance: giftCategory === 'lucky' ? Math.max(0, Math.min(100, Number(giftLuckyChance))) : null,
         createdAt: serverTimestamp()
       });
       setGiftName('');
@@ -742,11 +837,40 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
       setGiftIcon('');
       setGiftAnimation('');
       setGiftCategory('normal');
+      setGiftLuckyChance(45);
       alert("تم نشر الهدية بنجاح في صندوق الهدايا");
     } catch (e) {
       alert("خطأ في النشر");
     } finally {
       setIsPublishing(false);
+    }
+  };
+
+  const handleSaveEditedGift = async () => {
+    if (!editingGift) return;
+    if (!editingGift.name?.trim() || !editingGift.price || !editingGift.icon?.trim()) {
+      return alert("يرجى ملأ البيانات الأساسية للهدية");
+    }
+    setIsSavingGiftEdit(true);
+    try {
+      const nextTab = editingGift.tab || 'normal';
+      await updateDoc(doc(db, "gifts", editingGift.id), {
+        name: editingGift.name.trim(),
+        price: parseInt(String(editingGift.price)) || 0,
+        icon: editingGift.icon.trim(),
+        animation: editingGift.animation?.trim() || null,
+        tab: nextTab,
+        luckyWinChance: nextTab === 'lucky'
+          ? Math.max(0, Math.min(100, Number(editingGift.luckyWinChance ?? 45)))
+          : null
+      });
+      setEditingGift(null);
+      alert("تم تحديث الهدية بنجاح.");
+    } catch (e: any) {
+      console.error("Error updating gift:", e);
+      alert("حدث خطأ أثناء تعديل الهدية: " + (e.message || e));
+    } finally {
+      setIsSavingGiftEdit(false);
     }
   };
 
@@ -1394,6 +1518,32 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
     }
   };
 
+  const saveLuckyDesigns = async () => {
+    try {
+      await setDoc(doc(db, "settings", "design"), {
+        luckyComboIcon: luckyComboIcon.trim(),
+        luckyComboIconSize: Number(luckyComboIconSize) || 96,
+        luckyComboTextSize: Number(luckyComboTextSize) || 24,
+        luckyCircleTier1: luckyCircleTier1.trim(),
+        luckyCircleTier2: luckyCircleTier2.trim(),
+        luckyCircleTier3: luckyCircleTier3.trim(),
+        luckyCircleTier4: luckyCircleTier4.trim(),
+        luckyCircleIconSize: Number(luckyCircleIconSize) || 240,
+        luckyCircleTextSize: Number(luckyCircleTextSize) || 20,
+        luckyCircleConfigs,
+        luckyMsgOpacity: Number(luckyMsgOpacity),
+        luckyMsgBlur: Number(luckyMsgBlur),
+        luckyMsgFontWeight: Number(luckyMsgFontWeight) || 500,
+        luckyMsgTextColor: luckyMsgTextColor || '#FFFFFF',
+        luckyWinSoundUrl: luckyWinSoundUrl.trim(),
+        luckyWinSoundVolume: Math.max(0, Math.min(100, Number(luckyWinSoundVolume)))
+      }, { merge: true });
+      alert(t("تم حفظ تصاميم المحظوظة بنجاح!", "Lucky designs saved successfully!"));
+    } catch (e) {
+      alert(t("خطأ في حفظ تصاميم المحظوظة", "Error saving lucky designs"));
+    }
+  };
+
   const handleSaveLoginSettings = async () => {
     try {
       await setDoc(doc(db, "settings", "appearance"), {
@@ -1548,6 +1698,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
               {id: 'charismaDesign', label: t('تصميم السحر', 'Charisma Design')},
               {id: 'menuButtonsDesign', label: t('تصميم أزرار القوائم', 'Menu Buttons Design')},
               {id: 'topFramesDesign', label: t('إطارات التوبات', 'Top Frames')},
+              {id: 'luckyDesigns', label: t('تصاميم المحظوظه', 'Lucky Designs')},
               {id: 'messages', label: t('الرسائل', 'Messages')}
             ].map((tab) => (
               <button key={tab.id} onClick={() => setAdminTab(tab.id as any)} className={`flex-shrink-0 px-4 py-2 text-[10px] font-black rounded-xl transition-all uppercase relative ${adminTab === tab.id ? 'bg-purple-600 text-white shadow-lg' : 'bg-white/5 text-purple-300/60'}`}>
@@ -2954,6 +3105,46 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
                     <option value="birthday">ميلاد</option>
                   </select>
                 </div>
+
+                {giftCategory === 'lucky' && (
+                  <div className="bg-purple-500/10 border border-purple-400/25 p-3.5 rounded-2xl space-y-2">
+                    <div className="flex items-center justify-between text-[10px] font-black">
+                      <span className="text-purple-200 flex items-center gap-1.5">
+                        <i className="fas fa-dice text-yellow-400"></i>
+                        نسبة الحظ (احتمال الفوز بالمضاعفات)
+                      </span>
+                      <span className="text-yellow-300" dir="ltr">{giftLuckyChance}%</span>
+                    </div>
+                    <div className="flex items-center gap-2" dir="ltr">
+                      <button
+                        type="button"
+                        onClick={() => setGiftLuckyChance(v => Math.max(0, v - 5))}
+                        className="w-8 h-8 rounded-lg bg-purple-500/20 border border-purple-400/30 text-purple-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        -
+                      </button>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={giftLuckyChance}
+                        onChange={e => setGiftLuckyChance(Number(e.target.value))}
+                        className="flex-1 accent-yellow-400 cursor-pointer touch-none h-2"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setGiftLuckyChance(v => Math.min(100, v + 5))}
+                        className="w-8 h-8 rounded-lg bg-purple-500/20 border border-purple-400/30 text-purple-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        +
+                      </button>
+                    </div>
+                    <p className="text-[9px] font-bold text-white/45">
+                      0% = بدون فوز أبداً • 45% = النسبة الافتراضية • 100% = فوز في كل إرسال
+                    </p>
+                  </div>
+                )}
               </div>
 
               <button 
@@ -2970,7 +3161,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
               <div className="grid grid-cols-2 gap-3">
                 {allGifts.map(gift => (
                   <div key={gift.id} className="bg-white/5 p-4 rounded-3xl border border-white/5 flex flex-col items-center gap-2 relative group">
-                    <div className="text-3xl mb-1">
+                    <div className="text-3xl mb-1 mt-2">
                       {gift.icon.startsWith('http') ? (
                         <img src={gift.icon} className="w-10 h-10 object-contain" />
                       ) : gift.icon}
@@ -2978,8 +3169,31 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
                     <div className="text-center">
                       <p className="text-[10px] font-black text-white truncate w-24">{gift.name}</p>
                       <p className="text-[8px] text-yellow-500 font-bold">{gift.price} كوينز</p>
-                      <span className="text-[7px] text-white/30 uppercase">{gift.tab}</span>
+                      <div className="flex items-center justify-center gap-1 mt-0.5 flex-wrap">
+                        <span className="text-[7px] text-white/40 uppercase">{gift.tab || 'normal'}</span>
+                        {gift.tab === 'lucky' && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-yellow-400/15 border border-yellow-400/30 text-[7px] font-black text-yellow-300" dir="ltr">
+                            {typeof gift.luckyWinChance === 'number' ? gift.luckyWinChance : 45}%
+                          </span>
+                        )}
+                      </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setEditingGift({
+                        id: gift.id,
+                        name: gift.name || '',
+                        price: String(gift.price ?? ''),
+                        icon: gift.icon || '',
+                        animation: gift.animation || '',
+                        tab: gift.tab || 'normal',
+                        luckyWinChance: typeof gift.luckyWinChance === 'number' ? gift.luckyWinChance : 45
+                      })}
+                      className="absolute top-2 left-2 w-7 h-7 rounded-lg bg-purple-600/25 border border-purple-400/30 text-purple-200 flex items-center justify-center opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity active:scale-90"
+                      title="تعديل الهدية"
+                    >
+                      <i className="fas fa-pen text-[9px]"></i>
+                    </button>
                     <button 
                       onClick={async () => {
                         if(confirm("حذف هذه الهدية؟")) {
@@ -2992,7 +3206,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
                           }
                         }
                       }}
-                      className="absolute top-2 right-2 w-7 h-7 rounded-lg bg-red-600/20 text-red-500 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                      className="absolute top-2 right-2 w-7 h-7 rounded-lg bg-red-600/20 text-red-500 flex items-center justify-center opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity active:scale-90"
                     >
                       <i className="fas fa-trash-alt text-[10px]"></i>
                     </button>
@@ -3000,6 +3214,138 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
                 ))}
               </div>
             </div>
+
+            {editingGift && (
+              <div className="fixed inset-0 z-[2000] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setEditingGift(null)}>
+                <div
+                  className="w-full max-w-sm bg-[#160a2e] border border-white/15 rounded-[2rem] p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto"
+                  onClick={e => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                    <h4 className="text-sm font-black text-white flex items-center gap-2">
+                      <i className="fas fa-pen text-purple-400 text-xs"></i>
+                      تعديل الهدية
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => setEditingGift(null)}
+                      className="w-7 h-7 rounded-lg bg-white/10 text-white/70 flex items-center justify-center active:scale-90"
+                    >
+                      <i className="fas fa-times text-xs"></i>
+                    </button>
+                  </div>
+
+                  <div className="space-y-3">
+                    <div className="space-y-1">
+                      <label className="text-[9px] font-black text-purple-400/70 mr-1">اسم الهدية</label>
+                      <input
+                        value={editingGift.name}
+                        onChange={e => setEditingGift((prev: any) => ({ ...prev, name: e.target.value }))}
+                        className="w-full bg-white/5 border border-white/10 p-3 rounded-2xl text-xs text-white outline-none focus:border-purple-500/40"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[9px] font-black text-purple-400/70 mr-1">سعر الهدية (كوينز)</label>
+                      <input
+                        type="number"
+                        value={editingGift.price}
+                        onChange={e => setEditingGift((prev: any) => ({ ...prev, price: e.target.value }))}
+                        className="w-full bg-white/5 border border-white/10 p-3 rounded-2xl text-xs text-white outline-none focus:border-purple-500/40"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[9px] font-black text-purple-400/70 mr-1">رابط الأيقونة (PNG/Emoji)</label>
+                      <input
+                        value={editingGift.icon}
+                        onChange={e => setEditingGift((prev: any) => ({ ...prev, icon: e.target.value }))}
+                        className="w-full bg-white/5 border border-white/10 p-3 rounded-2xl text-[10px] text-white outline-none focus:border-purple-500/40 font-mono"
+                        dir="ltr"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[9px] font-black text-purple-400/70 mr-1">رابط الأنيميشن (اختياري)</label>
+                      <input
+                        value={editingGift.animation}
+                        onChange={e => setEditingGift((prev: any) => ({ ...prev, animation: e.target.value }))}
+                        className="w-full bg-white/5 border border-white/10 p-3 rounded-2xl text-[10px] text-white outline-none focus:border-purple-500/40 font-mono"
+                        dir="ltr"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[9px] font-black text-purple-400/70 mr-1">القسم</label>
+                      <select
+                        value={editingGift.tab}
+                        onChange={e => setEditingGift((prev: any) => ({ ...prev, tab: e.target.value }))}
+                        className="w-full bg-[#100623] border border-white/10 p-3 rounded-2xl text-xs text-white outline-none focus:border-purple-500/40"
+                      >
+                        <option value="normal">عادية</option>
+                        <option value="lucky">محظوظة</option>
+                        <option value="cp">CP</option>
+                        <option value="famous">مشاهير</option>
+                        <option value="country">دولة</option>
+                        <option value="vip">VIP</option>
+                        <option value="birthday">ميلاد</option>
+                      </select>
+                    </div>
+
+                    {editingGift.tab === 'lucky' && (
+                      <div className="bg-purple-500/10 border border-purple-400/25 p-3 rounded-2xl space-y-2">
+                        <div className="flex items-center justify-between text-[10px] font-black">
+                          <span className="text-purple-200 flex items-center gap-1.5">
+                            <i className="fas fa-dice text-yellow-400"></i>
+                            نسبة الحظ (احتمال الفوز)
+                          </span>
+                          <span className="text-yellow-300" dir="ltr">{editingGift.luckyWinChance ?? 45}%</span>
+                        </div>
+                        <div className="flex items-center gap-2" dir="ltr">
+                          <button
+                            type="button"
+                            onClick={() => setEditingGift((prev: any) => ({ ...prev, luckyWinChance: Math.max(0, (Number(prev.luckyWinChance ?? 45)) - 5) }))}
+                            className="w-8 h-8 rounded-lg bg-purple-500/20 border border-purple-400/30 text-purple-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90"
+                          >
+                            -
+                          </button>
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            step={1}
+                            value={editingGift.luckyWinChance ?? 45}
+                            onChange={e => setEditingGift((prev: any) => ({ ...prev, luckyWinChance: Number(e.target.value) }))}
+                            className="flex-1 accent-yellow-400 cursor-pointer touch-none h-2"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setEditingGift((prev: any) => ({ ...prev, luckyWinChance: Math.min(100, (Number(prev.luckyWinChance ?? 45)) + 5) }))}
+                            className="w-8 h-8 rounded-lg bg-purple-500/20 border border-purple-400/30 text-purple-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setEditingGift(null)}
+                      className="flex-1 py-3 rounded-2xl bg-white/10 text-white/80 text-xs font-black active:scale-95 transition-all"
+                    >
+                      إلغاء
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveEditedGift}
+                      disabled={isSavingGiftEdit}
+                      className="flex-1 py-3 rounded-2xl bg-gradient-to-r from-purple-600 to-pink-600 text-white text-xs font-black shadow-lg active:scale-95 transition-all"
+                    >
+                      {isSavingGiftEdit ? <i className="fas fa-spinner animate-spin"></i> : 'حفظ التعديل'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -5263,6 +5609,716 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
                 className="w-full bg-gradient-to-r from-purple-600 to-pink-600 py-4 rounded-2xl font-black text-xs text-white shadow-xl active:scale-95 transition-all border border-white/10 animate-fade-in"
               >
                 حفظ تصميم أزرار القائمة
+              </button>
+            </div>
+          </div>
+        )}
+
+        {adminTab === 'luckyDesigns' && (
+          <div className="space-y-6 animate-fade-in pb-10">
+            <div className="bg-[#180e2d]/60 backdrop-blur-md p-3.5 sm:p-6 rounded-[2rem] border border-white/10 space-y-6 shadow-2xl">
+              <div className="flex flex-col gap-1 border-b border-white/5 pb-3">
+                <p className="text-[10px] font-black text-purple-400 uppercase tracking-widest">
+                  {t('تصاميم المحظوظة (Lucky Designs)', 'Lucky Designs')}
+                </p>
+                <p className="text-[9px] font-bold text-white/40">
+                  {t(
+                    'إضافة أيقونة مخصصة (PNG / APNG / GIF / WebP) تظهر مكان أيقونة زر الكومبو في أسفل الغرفة.',
+                    'Set a custom icon (PNG / APNG / GIF / WebP) to replace the Combo button icon at the bottom of the room.'
+                  )}
+                </p>
+              </div>
+
+              <div className="bg-[#100623]/40 p-3 sm:p-4 rounded-2xl border border-white/5 space-y-4">
+                <h3 className="text-xs font-black text-white flex items-center gap-1.5">
+                  <i className="fas fa-bolt text-purple-400 text-[10px]"></i>
+                  {t('أيقونة زر الكومبو', 'Combo Button Icon')}
+                </h3>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold text-white/60">
+                    {t('رابط الأيقونة (PNG / APNG / GIF / WebP)', 'Icon URL (PNG / APNG / GIF / WebP)')}
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={luckyComboIcon}
+                      onChange={e => setLuckyComboIcon(e.target.value)}
+                      placeholder="https://..."
+                      className="flex-1 bg-[#100623] border border-white/10 py-3 px-4 rounded-xl text-[10px] text-white outline-none focus:border-purple-500/50 transition-all font-bold placeholder:text-white/20 text-left"
+                      dir="ltr"
+                    />
+                    {luckyComboIcon && (
+                      <button
+                        type="button"
+                        onClick={() => setLuckyComboIcon('')}
+                        className="px-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[10px] font-black active:scale-95 transition-all"
+                        title={t('مسح الرابط', 'Clear URL')}
+                      >
+                        <i className="fas fa-trash-alt"></i>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Combo Icon & Text Size Controls */}
+                <div className="grid grid-cols-1 gap-3 pt-1">
+                  <div className="bg-black/25 p-3 rounded-xl border border-white/5 space-y-2">
+                    <div className="flex items-center justify-between text-[10px] font-black">
+                      <span className="text-white/70">{t('حجم أيقونة الكومبو', 'Combo Icon Size')}</span>
+                      <span className="text-purple-300" dir="ltr">{luckyComboIconSize}px</span>
+                    </div>
+                    <div className="flex items-center gap-2" dir="ltr">
+                      <button
+                        type="button"
+                        onClick={() => setLuckyComboIconSize(v => Math.max(60, v - 4))}
+                        className="w-8 h-8 rounded-lg bg-purple-500/20 border border-purple-400/30 text-purple-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        -
+                      </button>
+                      <input
+                        type="range"
+                        min={60}
+                        max={200}
+                        step={2}
+                        value={luckyComboIconSize}
+                        onChange={e => setLuckyComboIconSize(Number(e.target.value))}
+                        className="flex-1 accent-purple-500 cursor-pointer touch-none h-2"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setLuckyComboIconSize(v => Math.min(200, v + 4))}
+                        className="w-8 h-8 rounded-lg bg-purple-500/20 border border-purple-400/30 text-purple-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="bg-black/25 p-3 rounded-xl border border-white/5 space-y-2">
+                    <div className="flex items-center justify-between text-[10px] font-black">
+                      <span className="text-white/70">{t('حجم الكلام داخل الكومبو', 'Combo Text Size')}</span>
+                      <span className="text-pink-300" dir="ltr">{luckyComboTextSize}px</span>
+                    </div>
+                    <div className="flex items-center gap-2" dir="ltr">
+                      <button
+                        type="button"
+                        onClick={() => setLuckyComboTextSize(v => Math.max(12, v - 1))}
+                        className="w-8 h-8 rounded-lg bg-pink-500/20 border border-pink-400/30 text-pink-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        -
+                      </button>
+                      <input
+                        type="range"
+                        min={12}
+                        max={44}
+                        step={1}
+                        value={luckyComboTextSize}
+                        onChange={e => setLuckyComboTextSize(Number(e.target.value))}
+                        className="flex-1 accent-pink-500 cursor-pointer touch-none h-2"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setLuckyComboTextSize(v => Math.min(44, v + 1))}
+                        className="w-8 h-8 rounded-lg bg-pink-500/20 border border-pink-400/30 text-pink-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Live Preview matching the Room UI (fixed-height stage so icon scales from center without shifting layout) */}
+                <div className="pt-2 flex flex-col items-center justify-center gap-2 bg-black/30 rounded-2xl border border-white/5 p-3 overflow-hidden">
+                  <span className="text-[9px] font-black text-white/40 uppercase tracking-widest">
+                    {t('معاينة في الغرفة', 'Room Preview')}
+                  </span>
+                  <div className="relative w-full h-[210px] flex items-center justify-center overflow-hidden">
+                    {luckyComboIcon.trim() ? (
+                      <div
+                        className="relative flex items-center justify-center shrink-0 aspect-square"
+                        style={{ width: luckyComboIconSize, height: luckyComboIconSize }}
+                      >
+                        <img
+                          src={luckyComboIcon.trim()}
+                          className="w-full h-full object-contain drop-shadow-[0_0_16px_rgba(168,85,247,0.55)]"
+                          alt="Combo Icon Preview"
+                        />
+                        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none leading-none">
+                          <span
+                            className="font-black text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]"
+                            style={{ fontSize: luckyComboTextSize }}
+                          >
+                            x3
+                          </span>
+                          <span
+                            className="font-black text-purple-100 mt-0.5 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]"
+                            style={{ fontSize: Math.max(9, Math.round(luckyComboTextSize * 0.46)) }}
+                          >
+                            4s
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col items-center justify-center py-3 leading-none">
+                        <span className="text-xs font-black text-purple-300">{t('كومبو', 'COMBO')}</span>
+                        <span
+                          className="font-black bg-gradient-to-r from-purple-300 via-fuchsia-300 to-pink-300 bg-clip-text text-transparent"
+                          style={{ fontSize: Math.max(18, luckyComboTextSize) }}
+                        >
+                          x3
+                        </span>
+                        <span
+                          className="font-black text-purple-200/90 mt-0.5"
+                          style={{ fontSize: Math.max(9, Math.round(luckyComboTextSize * 0.46)) }}
+                        >
+                          4s
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="w-24 h-2 rounded-full bg-white/15 overflow-hidden border border-purple-400/30 mb-1">
+                    <div className="h-full w-3/4 rounded-full bg-gradient-to-r from-purple-500 via-fuchsia-500 to-pink-500"></div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 4 Custom Lucky Win Circles by Multiplier Tier (Individual Controls per Circle) */}
+              <div className="bg-[#100623]/40 p-3 sm:p-4 rounded-2xl border border-white/5 space-y-4">
+                <div className="space-y-1">
+                  <h3 className="text-xs font-black text-white flex items-center gap-1.5">
+                    <i className="fas fa-circle-notch text-purple-400 text-[10px]"></i>
+                    {t('دوائر مضاعفات الحظ (تحكم منفصل لكل دائرة)', 'Lucky Win Circles (Per-Tier Controls)')}
+                  </h3>
+                  <p className="text-[9px] font-bold text-white/40">
+                    {t(
+                      'تحكم مستقل في حجم كل دائرة وحجم رقم المضاعف (x2...) وحجم مستطيل وأيقونة الكوينزات بداخلها.',
+                      'Control each circle size, multiplier text (x2...), and coins rectangle/icon separately.'
+                    )}
+                  </p>
+                </div>
+
+                {([
+                  {
+                    key: 'tier1' as const,
+                    label: t('الدائرة الأولى — مضاعفات بدائية', 'Circle 1 — Starter Multipliers'),
+                    range: 'x0.5 - x2',
+                    sampleMult: 'x2',
+                    sampleCoins: '+2,000',
+                    value: luckyCircleTier1,
+                    setter: setLuckyCircleTier1
+                  },
+                  {
+                    key: 'tier2' as const,
+                    label: t('الدائرة الثانية — مضاعفات أعلى', 'Circle 2 — Higher Multipliers'),
+                    range: 'x5 - x10',
+                    sampleMult: 'x10',
+                    sampleCoins: '+10,000',
+                    value: luckyCircleTier2,
+                    setter: setLuckyCircleTier2
+                  },
+                  {
+                    key: 'tier3' as const,
+                    label: t('الدائرة الثالثة — مضاعفات أعلى جداً', 'Circle 3 — Very High Multipliers'),
+                    range: 'x20 - x50',
+                    sampleMult: 'x50',
+                    sampleCoins: '+50,000',
+                    value: luckyCircleTier3,
+                    setter: setLuckyCircleTier3
+                  },
+                  {
+                    key: 'tier4' as const,
+                    label: t('الدائرة الرابعة — مضاعفات خرافية', 'Circle 4 — Mega Multipliers'),
+                    range: 'x100+',
+                    sampleMult: 'x100',
+                    sampleCoins: '+100,000',
+                    value: luckyCircleTier4,
+                    setter: setLuckyCircleTier4
+                  }
+                ]).map((tier, idx) => {
+                  const cfg = luckyCircleConfigs[tier.key];
+                  const controls: Array<{
+                    field: keyof LuckyCircleTierConfig;
+                    label: string;
+                    min: number;
+                    max: number;
+                    step: number;
+                    btnStep: number;
+                    accent: string;
+                    valueColor: string;
+                    btnClass: string;
+                  }> = [
+                    {
+                      field: 'size',
+                      label: t('حجم الدائرة (الأيقونة)', 'Circle Icon Size'),
+                      min: 100,
+                      max: 380,
+                      step: 2,
+                      btnStep: 6,
+                      accent: 'accent-purple-500',
+                      valueColor: 'text-purple-300',
+                      btnClass: 'bg-purple-500/20 border-purple-400/30 text-purple-200'
+                    },
+                    {
+                      field: 'multSize',
+                      label: t(`حجم كلام (${tier.sampleMult})`, `Multiplier Text (${tier.sampleMult})`),
+                      min: 10,
+                      max: 64,
+                      step: 1,
+                      btnStep: 1,
+                      accent: 'accent-pink-500',
+                      valueColor: 'text-pink-300',
+                      btnClass: 'bg-pink-500/20 border-pink-400/30 text-pink-200'
+                    },
+                    {
+                      field: 'multOffsetX',
+                      label: t(`تحريك (${tier.sampleMult}) يمين / يسار`, `Move (${tier.sampleMult}) Left / Right`),
+                      min: -120,
+                      max: 120,
+                      step: 1,
+                      btnStep: 3,
+                      accent: 'accent-cyan-400',
+                      valueColor: 'text-cyan-300',
+                      btnClass: 'bg-cyan-500/20 border-cyan-400/30 text-cyan-200'
+                    },
+                    {
+                      field: 'multOffsetY',
+                      label: t(`تحريك (${tier.sampleMult}) أعلى / أسفل`, `Move (${tier.sampleMult}) Up / Down`),
+                      min: -120,
+                      max: 120,
+                      step: 1,
+                      btnStep: 3,
+                      accent: 'accent-fuchsia-400',
+                      valueColor: 'text-fuchsia-300',
+                      btnClass: 'bg-fuchsia-500/20 border-fuchsia-400/30 text-fuchsia-200'
+                    },
+                    {
+                      field: 'coinsSize',
+                      label: t('حجم رقم وأيقونة الكوينزات', 'Coins Text & Icon Size'),
+                      min: 8,
+                      max: 30,
+                      step: 1,
+                      btnStep: 1,
+                      accent: 'accent-yellow-400',
+                      valueColor: 'text-yellow-300',
+                      btnClass: 'bg-yellow-500/20 border-yellow-400/30 text-yellow-200'
+                    },
+                    {
+                      field: 'coinsPadX',
+                      label: t('عرض مستطيل الكوينزات', 'Coins Box Width (Padding X)'),
+                      min: 4,
+                      max: 36,
+                      step: 1,
+                      btnStep: 1,
+                      accent: 'accent-amber-400',
+                      valueColor: 'text-amber-300',
+                      btnClass: 'bg-amber-500/20 border-amber-400/30 text-amber-200'
+                    },
+                    {
+                      field: 'coinsOffsetX',
+                      label: t('تحريك مستطيل الكوينزات يمين / يسار', 'Move Coins Box Left / Right'),
+                      min: -120,
+                      max: 120,
+                      step: 1,
+                      btnStep: 3,
+                      accent: 'accent-sky-400',
+                      valueColor: 'text-sky-300',
+                      btnClass: 'bg-sky-500/20 border-sky-400/30 text-sky-200'
+                    },
+                    {
+                      field: 'coinsOffsetY',
+                      label: t('تحريك مستطيل الكوينزات أعلى / أسفل', 'Move Coins Box Up / Down'),
+                      min: -120,
+                      max: 120,
+                      step: 1,
+                      btnStep: 3,
+                      accent: 'accent-orange-400',
+                      valueColor: 'text-orange-300',
+                      btnClass: 'bg-orange-500/20 border-orange-400/30 text-orange-200'
+                    }
+                  ];
+
+                  return (
+                    <div key={tier.key} className="bg-black/25 p-2.5 sm:p-3.5 rounded-2xl border border-white/10 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-black text-white/95">{tier.label}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-purple-500/20 border border-purple-400/30 text-[9px] font-black text-purple-200" dir="ltr">
+                          {tier.range}
+                        </span>
+                      </div>
+
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={tier.value}
+                          onChange={e => tier.setter(e.target.value)}
+                          placeholder="https://..."
+                          className="flex-1 bg-[#100623] border border-white/10 py-2.5 px-3 rounded-xl text-[10px] text-white outline-none focus:border-purple-500/50 transition-all font-bold placeholder:text-white/20 text-left"
+                          dir="ltr"
+                        />
+                        {tier.value && (
+                          <button
+                            type="button"
+                            onClick={() => tier.setter('')}
+                            className="px-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[10px] font-black active:scale-95 transition-all"
+                            title={t('مسح الرابط', 'Clear URL')}
+                          >
+                            <i className="fas fa-trash-alt"></i>
+                          </button>
+                        )}
+                      </div>
+
+                      {tier.value.trim() && (
+                        <>
+                          {/* Live fixed-height centered preview for THIS circle only */}
+                          <div className="relative w-full h-[290px] flex items-center justify-center rounded-xl bg-black/30 border border-white/5 overflow-hidden">
+                            <div
+                              className="relative flex items-center justify-center shrink-0 aspect-square"
+                              style={{ width: cfg.size, height: cfg.size }}
+                            >
+                              <img
+                                src={tier.value.trim()}
+                                className="w-full h-full object-contain"
+                                alt={`Tier ${idx + 1} Preview`}
+                              />
+                              <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 pointer-events-none leading-none">
+                                <span
+                                  className="font-black text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]"
+                                  style={{
+                                    fontSize: cfg.multSize,
+                                    transform: `translate(${cfg.multOffsetX}px, ${cfg.multOffsetY}px)`
+                                  }}
+                                >
+                                  {tier.sampleMult}
+                                </span>
+                                <div
+                                  className="flex items-center gap-1 font-black text-white rounded-full bg-black/55 border border-yellow-300/35 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]"
+                                  style={{
+                                    fontSize: cfg.coinsSize,
+                                    paddingLeft: cfg.coinsPadX,
+                                    paddingRight: cfg.coinsPadX,
+                                    paddingTop: 3,
+                                    paddingBottom: 3,
+                                    transform: `translate(${cfg.coinsOffsetX}px, ${cfg.coinsOffsetY}px)`
+                                  }}
+                                >
+                                  <i
+                                    className="fas fa-coins text-yellow-400"
+                                    style={{ fontSize: Math.max(7, cfg.coinsSize - 1) }}
+                                  ></i>
+                                  <span>{tier.sampleCoins}</span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Individual Sliders for THIS circle */}
+                          <div className="space-y-2 pt-0.5">
+                            {controls.map(ctrl => (
+                              <div key={ctrl.field} className="bg-[#100623]/60 px-2.5 py-2 rounded-xl border border-white/5 space-y-1.5">
+                                <div className="flex items-center justify-between text-[10px] font-black">
+                                  <span className="text-white/75">{ctrl.label}</span>
+                                  <span className={ctrl.valueColor} dir="ltr">{cfg[ctrl.field]}px</span>
+                                </div>
+                                <div className="flex items-center gap-2" dir="ltr">
+                                  <button
+                                    type="button"
+                                    onClick={() => updateLuckyCircleConfig(tier.key, ctrl.field, Math.max(ctrl.min, cfg[ctrl.field] - ctrl.btnStep))}
+                                    className={`w-7 h-7 rounded-lg border font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform ${ctrl.btnClass}`}
+                                  >
+                                    -
+                                  </button>
+                                  <input
+                                    type="range"
+                                    min={ctrl.min}
+                                    max={ctrl.max}
+                                    step={ctrl.step}
+                                    value={cfg[ctrl.field]}
+                                    onChange={e => updateLuckyCircleConfig(tier.key, ctrl.field, Number(e.target.value))}
+                                    className={`flex-1 cursor-pointer touch-none h-2 ${ctrl.accent}`}
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => updateLuckyCircleConfig(tier.key, ctrl.field, Math.min(ctrl.max, cfg[ctrl.field] + ctrl.btnStep))}
+                                    className={`w-7 h-7 rounded-lg border font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform ${ctrl.btnClass}`}
+                                  >
+                                    +
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Lucky Win Chat Message Appearance Controls + Live Preview */}
+              <div className="bg-[#100623]/40 p-3 sm:p-4 rounded-2xl border border-white/5 space-y-4">
+                <div className="space-y-1">
+                  <h3 className="text-xs font-black text-white flex items-center gap-1.5">
+                    <i className="fas fa-comment-dots text-purple-400 text-[10px]"></i>
+                    {t('شكل رسالة الفوز في الشات', 'Lucky Win Message Style')}
+                  </h3>
+                  <p className="text-[9px] font-bold text-white/40">
+                    {t(
+                      'تحكم في شفافية الخلفية البيضاء ودرجة البلور وسمك الخط ولون النص لرسالة الفوز التي تظهر للجميع.',
+                      'Adjust white background transparency, blur, font weight, and text color for the lucky win chat message.'
+                    )}
+                  </p>
+                </div>
+
+                {/* Live Preview over a vivid room-like backdrop so transparency & blur are clearly visible */}
+                <div className="relative rounded-2xl overflow-hidden p-4 min-h-[96px] flex flex-col justify-center bg-gradient-to-br from-[#3b1566] via-[#6d28d9]/70 to-[#0f172a] border border-white/10">
+                  <div className="absolute -top-4 -left-4 w-20 h-20 rounded-full bg-pink-500/45"></div>
+                  <div className="absolute -bottom-5 right-6 w-24 h-24 rounded-full bg-amber-400/35"></div>
+                  <div className="absolute top-3 right-12 w-12 h-12 rounded-full bg-cyan-400/35"></div>
+                  <span className="relative z-10 text-[10px] font-bold text-purple-200/80 mb-1 mr-1 text-right">
+                    FILEX
+                  </span>
+                  <div
+                    className="relative z-10 px-3 py-2 rounded-xl max-w-[95%] self-start overflow-hidden"
+                    style={{
+                      backgroundColor: `rgba(255, 255, 255, ${Math.max(0, Math.min(100, luckyMsgOpacity)) / 100})`,
+                      backdropFilter: `blur(${luckyMsgBlur}px)`,
+                      WebkitBackdropFilter: `blur(${luckyMsgBlur}px)`
+                    }}
+                  >
+                    <span
+                      dir="rtl"
+                      className="text-[12px] leading-tight text-right block w-full"
+                      style={{
+                        color: luckyMsgTextColor || '#FFFFFF',
+                        fontWeight: luckyMsgFontWeight
+                      }}
+                    >
+                      {'مبارك! فاز FILEX بـ 2,000 كوينز (مضاعف \u200EX0.5\u200E) من هدية الحظ وردة'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Opacity / Blur / Font Weight Sliders */}
+                <div className="space-y-2">
+                  <div className="bg-black/25 px-3 py-2.5 rounded-xl border border-white/5 space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px] font-black">
+                      <span className="text-white/75">{t('شفافية الخلفية البيضاء', 'White Transparency')}</span>
+                      <span className="text-white" dir="ltr">{luckyMsgOpacity}%</span>
+                    </div>
+                    <div className="flex items-center gap-2" dir="ltr">
+                      <button
+                        type="button"
+                        onClick={() => setLuckyMsgOpacity(v => Math.max(0, v - 2))}
+                        className="w-7 h-7 rounded-lg bg-white/15 border border-white/20 text-white font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        -
+                      </button>
+                      <input
+                        type="range"
+                        min={0}
+                        max={60}
+                        step={1}
+                        value={luckyMsgOpacity}
+                        onChange={e => setLuckyMsgOpacity(Number(e.target.value))}
+                        className="flex-1 accent-purple-400 cursor-pointer touch-none h-2"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setLuckyMsgOpacity(v => Math.min(60, v + 2))}
+                        className="w-7 h-7 rounded-lg bg-white/15 border border-white/20 text-white font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="bg-black/25 px-3 py-2.5 rounded-xl border border-white/5 space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px] font-black">
+                      <span className="text-white/75">{t('درجة البلور (الضبابية)', 'Blur Intensity')}</span>
+                      <span className="text-cyan-300" dir="ltr">{luckyMsgBlur}px</span>
+                    </div>
+                    <div className="flex items-center gap-2" dir="ltr">
+                      <button
+                        type="button"
+                        onClick={() => setLuckyMsgBlur(v => Math.max(0, v - 1))}
+                        className="w-7 h-7 rounded-lg bg-cyan-500/20 border border-cyan-400/30 text-cyan-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        -
+                      </button>
+                      <input
+                        type="range"
+                        min={0}
+                        max={24}
+                        step={1}
+                        value={luckyMsgBlur}
+                        onChange={e => setLuckyMsgBlur(Number(e.target.value))}
+                        className="flex-1 accent-cyan-400 cursor-pointer touch-none h-2"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setLuckyMsgBlur(v => Math.min(24, v + 1))}
+                        className="w-7 h-7 rounded-lg bg-cyan-500/20 border border-cyan-400/30 text-cyan-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="bg-black/25 px-3 py-2.5 rounded-xl border border-white/5 space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px] font-black">
+                      <span className="text-white/75">{t('سمك الخط', 'Font Weight')}</span>
+                      <span className="text-pink-300" dir="ltr">{luckyMsgFontWeight}</span>
+                    </div>
+                    <div className="flex items-center gap-2" dir="ltr">
+                      <button
+                        type="button"
+                        onClick={() => setLuckyMsgFontWeight(v => Math.max(300, v - 100))}
+                        className="w-7 h-7 rounded-lg bg-pink-500/20 border border-pink-400/30 text-pink-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        -
+                      </button>
+                      <input
+                        type="range"
+                        min={300}
+                        max={900}
+                        step={100}
+                        value={luckyMsgFontWeight}
+                        onChange={e => setLuckyMsgFontWeight(Number(e.target.value))}
+                        className="flex-1 accent-pink-400 cursor-pointer touch-none h-2"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setLuckyMsgFontWeight(v => Math.min(900, v + 100))}
+                        className="w-7 h-7 rounded-lg bg-pink-500/20 border border-pink-400/30 text-pink-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="bg-black/25 px-3 py-2.5 rounded-xl border border-white/5 flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-black text-white/75">{t('لون نص الرسالة', 'Message Text Color')}</span>
+                    <div className="flex items-center gap-2">
+                      {['#FFFFFF', '#FDE047', '#E9D5FF', '#BAE6FD'].map(c => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setLuckyMsgTextColor(c)}
+                          className={`w-6 h-6 rounded-full border-2 transition-transform active:scale-90 ${luckyMsgTextColor.toUpperCase() === c ? 'border-purple-400 scale-110' : 'border-white/20'}`}
+                          style={{ backgroundColor: c }}
+                          title={c}
+                        />
+                      ))}
+                      <input
+                        type="color"
+                        value={luckyMsgTextColor}
+                        onChange={e => setLuckyMsgTextColor(e.target.value)}
+                        className="w-7 h-7 rounded-lg bg-transparent border border-white/20 cursor-pointer"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Lucky Win Sound Effect URL + Volume + Test */}
+              <div className="bg-[#100623]/40 p-3 sm:p-4 rounded-2xl border border-white/5 space-y-4">
+                <div className="space-y-1">
+                  <h3 className="text-xs font-black text-white flex items-center gap-1.5">
+                    <i className="fas fa-volume-up text-purple-400 text-[10px]"></i>
+                    {t('المؤثر الصوتي عند الفوز بالمضاعفات', 'Lucky Win Sound Effect')}
+                  </h3>
+                  <p className="text-[9px] font-bold text-white/40">
+                    {t(
+                      'يشتغل هذا الصوت لكل المستخدمين في الغرفة مع كل فوز بمضاعفات (MP3 / WAV / OGG / M4A).',
+                      'Plays for all users in the room on every lucky multiplier win (MP3 / WAV / OGG / M4A).'
+                    )}
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold text-white/60">
+                    {t('رابط المؤثر الصوتي', 'Sound Effect URL')}
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={luckyWinSoundUrl}
+                      onChange={e => setLuckyWinSoundUrl(e.target.value)}
+                      placeholder="https://...sound.mp3"
+                      className="flex-1 bg-[#100623] border border-white/10 py-3 px-4 rounded-xl text-[10px] text-white outline-none focus:border-purple-500/50 transition-all font-bold placeholder:text-white/20 text-left"
+                      dir="ltr"
+                    />
+                    {luckyWinSoundUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setLuckyWinSoundUrl('')}
+                        className="px-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[10px] font-black active:scale-95 transition-all"
+                        title={t('مسح الرابط', 'Clear URL')}
+                      >
+                        <i className="fas fa-trash-alt"></i>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="bg-black/25 px-3 py-2.5 rounded-xl border border-white/5 space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] font-black">
+                    <span className="text-white/75">{t('مستوى الصوت', 'Sound Volume')}</span>
+                    <span className="text-purple-300" dir="ltr">{luckyWinSoundVolume}%</span>
+                  </div>
+                  <div className="flex items-center gap-2" dir="ltr">
+                    <button
+                      type="button"
+                      onClick={() => setLuckyWinSoundVolume(v => Math.max(0, v - 5))}
+                      className="w-7 h-7 rounded-lg bg-purple-500/20 border border-purple-400/30 text-purple-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                    >
+                      -
+                    </button>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={luckyWinSoundVolume}
+                      onChange={e => setLuckyWinSoundVolume(Number(e.target.value))}
+                      className="flex-1 accent-purple-500 cursor-pointer touch-none h-2"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setLuckyWinSoundVolume(v => Math.min(100, v + 5))}
+                      className="w-7 h-7 rounded-lg bg-purple-500/20 border border-purple-400/30 text-purple-200 font-black text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+
+                {luckyWinSoundUrl.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      try {
+                        const testAudio = new Audio(luckyWinSoundUrl.trim());
+                        testAudio.volume = Math.max(0, Math.min(1, luckyWinSoundVolume / 100));
+                        testAudio.play().catch(() => alert(t('تعذر تشغيل الصوت، تأكد من صلاحية الرابط.', 'Could not play audio, please verify the URL.')));
+                      } catch {
+                        alert(t('رابط الصوت غير صالح.', 'Invalid audio URL.'));
+                      }
+                    }}
+                    className="w-full py-2.5 rounded-xl bg-purple-500/20 border border-purple-400/35 text-purple-200 text-[11px] font-black flex items-center justify-center gap-2 active:scale-95 transition-all"
+                  >
+                    <i className="fas fa-play text-[10px]"></i>
+                    {t('تجربة المؤثر الصوتي', 'Test Sound Effect')}
+                  </button>
+                )}
+              </div>
+
+              <button
+                onClick={saveLuckyDesigns}
+                className="w-full bg-gradient-to-r from-purple-600 to-pink-600 py-4 rounded-2xl font-black text-xs text-white shadow-xl active:scale-95 transition-all border border-white/10"
+              >
+                {t('حفظ تصاميم المحظوظة', 'Save Lucky Designs')}
               </button>
             </div>
           </div>
