@@ -6,8 +6,6 @@ import {
   doc,
   updateDoc,
   setDoc,
-  addDoc,
-  collection,
   serverTimestamp,
   increment,
   deleteDoc,
@@ -159,24 +157,7 @@ const formatCompact = (n: number): string => {
   return n.toLocaleString('en-US');
 };
 
-// Shared low-latency AudioContext
-let rouletteAudioCtx: AudioContext | null = null;
-const getAudioCtx = (): AudioContext | null => {
-  if (typeof window === 'undefined') return null;
-  try {
-    const Ctx = window.AudioContext || (window as any).webkitAudioContext;
-    if (!Ctx) return null;
-    if (!rouletteAudioCtx) {
-      rouletteAudioCtx = new Ctx();
-    }
-    if (rouletteAudioCtx.state === 'suspended') {
-      rouletteAudioCtx.resume().catch(() => {});
-    }
-    return rouletteAudioCtx;
-  } catch {
-    return null;
-  }
-};
+
 
 // SVG helper for circular wedge path
 const describeWedgePath = (
@@ -419,7 +400,7 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
     setLocalBalance(userBalance);
   }, [userBalance]);
 
-  const [isMuted, setIsMuted] = useState(() => localStorage.getItem('roulette_muted') === 'true');
+
   const [bets, setBets] = useState<Record<BetKey, number>>({ ...EMPTY_BETS });
   const [previousBets, setPreviousBets] = useState<Record<BetKey, number>>({ ...EMPTY_BETS });
   const betsRef = useRef<Record<BetKey, number>>({ ...EMPTY_BETS });
@@ -459,12 +440,6 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
   const [globalSettings, setGlobalSettings] = useState<any>(null);
   const [userStats, setUserStats] = useState<any>(null);
   const userStatsRef = useRef<any>(null);
-  const [activeBetsDocs, setActiveBetsDocs] = useState<any[]>([]);
-  const [myActiveBetDocId, setMyActiveBetDocId] = useState<string | null>(null);
-  const myActiveBetDocIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    myActiveBetDocIdRef.current = myActiveBetDocId;
-  }, [myActiveBetDocId]);
 
   // Timers cleanup refs
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -489,107 +464,7 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
     setTimeout(() => setNotice((prev) => (prev === msg ? null : prev)), 2200);
   }, []);
 
-  // Synthesized sound effects
-  const playSfx = useCallback(
-    (type: 'chip' | 'tick' | 'ballDrop' | 'warn' | 'win' | 'lose' | 'clear') => {
-      if (isMuted) return;
-      try {
-        const ctx = getAudioCtx();
-        if (!ctx) return;
-        const now = ctx.currentTime;
 
-        if (type === 'chip') {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(1450, now);
-          osc.frequency.exponentialRampToValueAtTime(2200, now + 0.045);
-          gain.gain.setValueAtTime(0.14, now);
-          gain.gain.exponentialRampToValueAtTime(0.004, now + 0.085);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(now);
-          osc.stop(now + 0.09);
-        } else if (type === 'tick') {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(1050 + Math.random() * 250, now);
-          osc.frequency.exponentialRampToValueAtTime(320, now + 0.028);
-          gain.gain.setValueAtTime(0.075, now);
-          gain.gain.exponentialRampToValueAtTime(0.002, now + 0.032);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(now);
-          osc.stop(now + 0.036);
-        } else if (type === 'ballDrop') {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(760, now);
-          osc.frequency.exponentialRampToValueAtTime(190, now + 0.09);
-          gain.gain.setValueAtTime(0.16, now);
-          gain.gain.exponentialRampToValueAtTime(0.002, now + 0.11);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(now);
-          osc.stop(now + 0.12);
-        } else if (type === 'warn') {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(880, now);
-          gain.gain.setValueAtTime(0.1, now);
-          gain.gain.exponentialRampToValueAtTime(0.003, now + 0.08);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(now);
-          osc.stop(now + 0.085);
-        } else if (type === 'clear') {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'sawtooth';
-          osc.frequency.setValueAtTime(260, now);
-          osc.frequency.linearRampToValueAtTime(120, now + 0.14);
-          gain.gain.setValueAtTime(0.08, now);
-          gain.gain.exponentialRampToValueAtTime(0.002, now + 0.15);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(now);
-          osc.stop(now + 0.16);
-        } else if (type === 'win') {
-          const notes = [523.25, 659.25, 783.99, 1046.5];
-          notes.forEach((f, idx) => {
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(f, now + idx * 0.075);
-            gain.gain.setValueAtTime(0.15, now + idx * 0.075);
-            gain.gain.exponentialRampToValueAtTime(0.003, now + idx * 0.075 + 0.28);
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.start(now + idx * 0.075);
-            osc.stop(now + idx * 0.075 + 0.3);
-          });
-        } else if (type === 'lose') {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(240, now);
-          osc.frequency.exponentialRampToValueAtTime(135, now + 0.25);
-          gain.gain.setValueAtTime(0.1, now);
-          gain.gain.exponentialRampToValueAtTime(0.003, now + 0.27);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(now);
-          osc.stop(now + 0.28);
-        }
-      } catch {
-        // Ignore audio errors in restricted contexts
-      }
-    },
-    [isMuted]
-  );
 
   // Sync Firestore settings, user stats, and active bets
   useEffect(() => {
@@ -603,14 +478,6 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
             setHistory(data.history.slice(0, 30));
           }
         }
-      },
-      () => {}
-    );
-
-    const unsubActive = onSnapshot(
-      collection(db, 'rouletteActiveBets'),
-      (snap) => {
-        setActiveBetsDocs(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
       },
       () => {}
     );
@@ -638,7 +505,6 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
 
     return () => {
       unsubSettings();
-      unsubActive();
       unsubAuth();
       if (unsubUser) unsubUser();
     };
@@ -665,32 +531,7 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
 
   const hasCustomWheel = Boolean(customWheelImage && !customWheelImgError);
 
-  // Aggregate bet totals across all live players in the active round
-  const poolTotals = useMemo(() => {
-    const perBox: Record<BetKey, number> = { ...EMPTY_BETS };
-    let grandTotal = 0;
-    const currentUid = auth.currentUser?.uid;
 
-    activeBetsDocs.forEach((docData) => {
-      if (currentUid && docData.userId === currentUid) return; // avoid double-counting own local bets
-      BET_BOXES.forEach((box) => {
-        const val = Number(docData[box.key] || 0);
-        if (val > 0) {
-          perBox[box.key] += val;
-          grandTotal += val;
-        }
-      });
-    });
-
-    // Add local player's bets
-    BET_BOXES.forEach((box) => {
-      const myVal = bets[box.key] || 0;
-      perBox[box.key] += myVal;
-      grandTotal += myVal;
-    });
-
-    return { perBox, grandTotal };
-  }, [activeBetsDocs, bets]);
 
   const myTotalBet = useMemo(
     () => (Object.values(bets) as number[]).reduce((sum, v) => sum + v, 0),
@@ -722,8 +563,7 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
       return pickFairPocket();
     }
 
-    // Explicit admin overrides only (when toggled in control panel)
-    if (stats?.rouletteForcedWin) {
+    const pickWinningPocket = (): number => {
       const winningNums = WHEEL_NUMBERS.filter((num) =>
         BET_BOXES.some((b) => currentBets[b.key] > 0 && b.check(num))
       );
@@ -731,9 +571,9 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
         return winningNums[Math.floor(Math.random() * winningNums.length)];
       }
       return pickFairPocket();
-    }
+    };
 
-    if (stats?.rouletteForcedLoss) {
+    const pickLosingPocket = (): number => {
       const outcomes = WHEEL_NUMBERS.map((num) => {
         let payout = 0;
         BET_BOXES.forEach((b) => {
@@ -747,11 +587,68 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
       const minPayout = Math.min(...outcomes.map((o) => o.payout));
       const safest = outcomes.filter((o) => o.payout === minPayout);
       return safest[Math.floor(Math.random() * safest.length)].num;
+    };
+
+    // 1) Per-user explicit overrides (updated in bulk by global buttons, or individually per user)
+    if (stats?.rouletteForcedWin === true) {
+      return pickWinningPocket();
+    }
+    if (stats?.rouletteForcedLoss === true) {
+      return pickLosingPocket();
     }
 
-    // Default: pure single-zero European Roulette (equal 1/37 odds for every pocket)
+    // 2) Fallback to global outcome mode for users who don't have explicit boolean flags yet
+    const hasExplicitUserFlags =
+      typeof stats?.rouletteForcedWin === 'boolean' || typeof stats?.rouletteForcedLoss === 'boolean';
+    if (!hasExplicitUserFlags) {
+      const globalMode = globalSettings?.globalOutcomeMode || 'random';
+      if (globalMode === 'forceWin') {
+        return pickWinningPocket();
+      }
+      if (globalMode === 'forceLoss') {
+        return pickLosingPocket();
+      }
+    }
+
+    // 3) Global profit/loss threshold (consistent across all users)
+    const lossThreshold = Number(globalSettings?.lossThreshold ?? 0);
+    const userProfit = Number(stats?.rouletteTotalWin || 0) - Number(stats?.rouletteTotalBet || 0);
+    if (lossThreshold > 0 && userProfit >= lossThreshold) {
+      return pickLosingPocket();
+    }
+
+    // 4) Global difficulty strategy (fixed, consistent odds for all users regardless of bet size)
+    const difficulty = globalSettings?.globalDifficulty || 'balanced';
+    const luckPercent = stats?.rouletteLuckPercent !== undefined ? Number(stats.rouletteLuckPercent) : 100;
+
+    if (difficulty === 'balanced' && luckPercent === 100) {
+      // Standard single-zero European Roulette (equal 1/37 odds for every pocket)
+      return pickFairPocket();
+    }
+
+    const baseWinWeight =
+      difficulty === 'easy'
+        ? 1.35
+        : difficulty === 'hard'
+          ? 0.62
+          : 1.0;
+
+    const luckFactor = Math.max(0.1, Math.min(2.0, luckPercent / 100));
+    const winWeight = Math.max(0.05, baseWinWeight * luckFactor);
+
+    const weights = WHEEL_NUMBERS.map((num) => {
+      const winsAny = BET_BOXES.some((b) => currentBets[b.key] > 0 && b.check(num));
+      return winsAny ? winWeight : 1.0;
+    });
+
+    const totalWeight = weights.reduce((sum, w) => sum + w, 0);
+    let roll = Math.random() * totalWeight;
+    for (let i = 0; i < WHEEL_NUMBERS.length; i++) {
+      roll -= weights[i];
+      if (roll <= 0) return WHEEL_NUMBERS[i];
+    }
     return pickFairPocket();
-  }, [pickFairPocket]);
+  }, [globalSettings, pickFairPocket]);
 
   const finalizeRound = useCallback(
     (num: number) => {
@@ -789,9 +686,6 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
         localBalanceRef.current += totalWin;
         setLocalBalance(localBalanceRef.current);
         onUpdateBalance(totalWin);
-        playSfx('win');
-      } else if (totalPlaced > 0) {
-        playSfx('lose');
       }
 
       if (totalPlaced > 0) {
@@ -815,17 +709,15 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
           );
 
           const user = auth.currentUser;
-          if (user && totalPlaced > 0) {
-            await updateDoc(doc(db, 'users', user.uid), {
-              rouletteTotalBet: increment(totalPlaced),
-              rouletteTotalWin: increment(totalWin),
-              rouletteRounds: increment(1),
-            });
-          }
-
-          if (myActiveBetDocIdRef.current) {
-            await deleteDoc(doc(db, 'rouletteActiveBets', myActiveBetDocIdRef.current)).catch(() => {});
-            setMyActiveBetDocId(null);
+          if (user) {
+            if (totalPlaced > 0) {
+              await updateDoc(doc(db, 'users', user.uid), {
+                rouletteTotalBet: increment(totalPlaced),
+                rouletteTotalWin: increment(totalWin),
+                rouletteRounds: increment(1),
+              });
+            }
+            await deleteDoc(doc(db, 'rouletteActiveBets', user.uid)).catch(() => {});
           }
         } catch (err) {
           console.error('Roulette commit error:', err);
@@ -842,7 +734,7 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
         setPhase('betting');
       }, RESULT_DURATION_MS);
     },
-    [globalSettings, onUpdateBalance, playSfx, schedule]
+    [globalSettings, onUpdateBalance, schedule]
   );
 
   const startSpin = useCallback(() => {
@@ -875,65 +767,43 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
     setWheelRotation(nextWheelRotation);
     setBallAngle(nextBallAngle);
 
-    // Ball rattling tick sequence matching physical deceleration
-    let elapsed = 0;
-    let delay = 52;
-    const stepTick = () => {
-      playSfx('tick');
-      elapsed += delay;
-      if (elapsed < SPIN_DURATION_MS - 1850) {
-        delay = 52 + Math.pow(elapsed / SPIN_DURATION_MS, 2.3) * 280;
-        schedule(stepTick, delay);
-      }
-    };
-    schedule(stepTick, delay);
-
     // Realistic drop off the brass deflectors with subtle rebounds into the calibrated pocket well
     schedule(() => {
       setBallTransitionMs(290);
       setBallRadius(restR + 20);
-      playSfx('tick');
     }, SPIN_DURATION_MS - 1820);
 
     schedule(() => {
       setBallTransitionMs(220);
       setBallRadius(restR + 26);
-      playSfx('tick');
     }, SPIN_DURATION_MS - 1500);
 
     schedule(() => {
       setBallTransitionMs(240);
       setBallRadius(Math.max(35, restR - 1.5));
-      playSfx('ballDrop');
     }, SPIN_DURATION_MS - 1240);
 
     schedule(() => {
       setBallTransitionMs(190);
       setBallRadius(restR + 5);
-      playSfx('tick');
     }, SPIN_DURATION_MS - 940);
 
     schedule(() => {
       setBallTransitionMs(210);
       setBallRadius(restR);
-      playSfx('tick');
     }, SPIN_DURATION_MS - 680);
 
     schedule(() => {
       setIsSpinTransition(false);
       finalizeRound(chosenNum);
     }, SPIN_DURATION_MS);
-  }, [ballAngle, finalizeRound, hasCustomWheel, pickWinningNumber, playSfx, schedule, wheelAngleOffset, wheelBallRadius, wheelRotation]);
+  }, [ballAngle, finalizeRound, hasCustomWheel, pickWinningNumber, schedule, wheelAngleOffset, wheelBallRadius, wheelRotation]);
 
-  // Keep latest callbacks in refs so rapid betting & Firestore updates never reset the countdown timer
+  // Keep latest callback in ref so rapid betting & Firestore updates never reset the countdown timer
   const startSpinRef = useRef(startSpin);
-  const playSfxRef = useRef(playSfx);
   useEffect(() => {
     startSpinRef.current = startSpin;
   }, [startSpin]);
-  useEffect(() => {
-    playSfxRef.current = playSfx;
-  }, [playSfx]);
 
   // Continuous, unbreakable 1s countdown loop during betting phase
   useEffect(() => {
@@ -944,13 +814,11 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
     return () => clearInterval(interval);
   }, [phase]);
 
-  // React to countdown reaching warning threshold or zero
+  // Start spinning cleanly when countdown reaches zero
   useEffect(() => {
     if (phase !== 'betting') return;
     if (timeLeft <= 0) {
       startSpinRef.current();
-    } else if (timeLeft <= 3) {
-      playSfxRef.current('warn');
     }
   }, [phase, timeLeft]);
 
@@ -1000,37 +868,26 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
     const user = auth.currentUser;
     if (!user) return;
 
-    localBalanceRef.current -= selectedChip;
+    const chipVal = selectedChip;
+    localBalanceRef.current -= chipVal;
     setLocalBalance(localBalanceRef.current);
-    onUpdateBalance(-selectedChip);
-    setBets((prev) => ({ ...prev, [key]: (prev[key] || 0) + selectedChip }));
-    tossChipToBox(key, selectedChip);
-    playSfx('chip');
+    onUpdateBalance(-chipVal);
+    setBets((prev) => ({ ...prev, [key]: (prev[key] || 0) + chipVal }));
+    tossChipToBox(key, chipVal);
 
     try {
-      if (!myActiveBetDocIdRef.current) {
-        const ref = await addDoc(collection(db, 'rouletteActiveBets'), {
+      await setDoc(
+        doc(db, 'rouletteActiveBets', user.uid),
+        {
           userId: user.uid,
           userName: userStatsRef.current?.displayName || auth.currentUser?.displayName || 'Player',
           userPhoto: userStatsRef.current?.animatedAvatar || userStatsRef.current?.photoURL || auth.currentUser?.photoURL || '',
-          zero: key === 'zero' ? selectedChip : 0,
-          low12: key === 'low12' ? selectedChip : 0,
-          mid12: key === 'mid12' ? selectedChip : 0,
-          high12: key === 'high12' ? selectedChip : 0,
-          red: key === 'red' ? selectedChip : 0,
-          black: key === 'black' ? selectedChip : 0,
-          odd: key === 'odd' ? selectedChip : 0,
-          even: key === 'even' ? selectedChip : 0,
-          amount: selectedChip,
-          createdAt: serverTimestamp(),
-        });
-        setMyActiveBetDocId(ref.id);
-      } else {
-        await updateDoc(doc(db, 'rouletteActiveBets', myActiveBetDocIdRef.current), {
-          [key]: increment(selectedChip),
-          amount: increment(selectedChip),
-        });
-      }
+          [key]: increment(chipVal),
+          amount: increment(chipVal),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
     } catch (e) {
       console.error('Roulette bet sync error:', e);
     }
@@ -1043,10 +900,9 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
     onUpdateBalance(myTotalBet);
     setBets({ ...EMPTY_BETS });
     setThrownChips([]);
-    playSfx('clear');
-    if (myActiveBetDocIdRef.current) {
-      deleteDoc(doc(db, 'rouletteActiveBets', myActiveBetDocIdRef.current)).catch(() => {});
-      setMyActiveBetDocId(null);
+    const user = auth.currentUser;
+    if (user) {
+      deleteDoc(doc(db, 'rouletteActiveBets', user.uid)).catch(() => {});
     }
   };
 
@@ -1065,7 +921,13 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
     localBalanceRef.current -= prevTotal;
     setLocalBalance(localBalanceRef.current);
     onUpdateBalance(-prevTotal);
-    setBets({ ...previousBets });
+    setBets((prev) => {
+      const next = { ...prev };
+      (Object.keys(previousBets) as BetKey[]).forEach((k) => {
+        if (previousBets[k] > 0) next[k] = (next[k] || 0) + previousBets[k];
+      });
+      return next;
+    });
     (Object.keys(previousBets) as BetKey[]).forEach((k) => {
       if (previousBets[k] > 0) {
         const matchedChip =
@@ -1073,33 +935,25 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
         tossChipToBox(k, matchedChip);
       }
     });
-    playSfx('chip');
 
     const user = auth.currentUser;
     if (user) {
       try {
-        if (myActiveBetDocIdRef.current) {
-          await deleteDoc(doc(db, 'rouletteActiveBets', myActiveBetDocIdRef.current)).catch(() => {});
-        }
-        const ref = await addDoc(collection(db, 'rouletteActiveBets'), {
+        const updates: Record<string, any> = {
           userId: user.uid,
           userName: userStatsRef.current?.displayName || auth.currentUser?.displayName || 'Player',
           userPhoto: userStatsRef.current?.animatedAvatar || userStatsRef.current?.photoURL || auth.currentUser?.photoURL || '',
-          ...previousBets,
-          amount: prevTotal,
-          createdAt: serverTimestamp(),
+          amount: increment(prevTotal),
+          updatedAt: serverTimestamp(),
+        };
+        (Object.keys(previousBets) as BetKey[]).forEach((k) => {
+          if (previousBets[k] > 0) {
+            updates[k] = increment(previousBets[k]);
+          }
         });
-        setMyActiveBetDocId(ref.id);
+        await setDoc(doc(db, 'rouletteActiveBets', user.uid), updates, { merge: true });
       } catch {}
     }
-  };
-
-  const toggleMute = () => {
-    setIsMuted((prev) => {
-      const next = !prev;
-      localStorage.setItem('roulette_muted', String(next));
-      return next;
-    });
   };
 
   const handleCloseAttempt = () => {
@@ -1126,29 +980,18 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
     return { red, black, green, total: history.length || 1 };
   }, [history]);
 
-  // Unique bettors list for players modal
+  // Private players list: only show the current user when they have placed a bet in this round
   const activePlayersList = useMemo(() => {
-    const map = new Map<string, { name: string; photo: string; total: number; isMe?: boolean }>();
-    const currentUid = auth.currentUser?.uid;
-    activeBetsDocs.forEach((d) => {
-      if (!d.userId) return;
-      if (currentUid && d.userId === currentUid) return;
-      map.set(d.userId, {
-        name: d.userName || 'Player',
-        photo: d.userPhoto || '',
-        total: Number(d.amount || 0),
-      });
-    });
-    if (currentUid && myTotalBet > 0) {
-      map.set(currentUid, {
+    if (myTotalBet <= 0) return [];
+    return [
+      {
         name: userStats?.displayName || auth.currentUser?.displayName || t('أنت', 'You'),
         photo: userStats?.animatedAvatar || userStats?.photoURL || auth.currentUser?.photoURL || '',
         total: myTotalBet,
         isMe: true,
-      });
-    }
-    return Array.from(map.values()).sort((a, b) => b.total - a.total);
-  }, [activeBetsDocs, myTotalBet, userStats, t]);
+      },
+    ];
+  }, [myTotalBet, userStats, t]);
 
   return (
     <div
@@ -1680,14 +1523,8 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
               </button>
             </div>
 
-            {/* Center: Total bet & My bet */}
+            {/* Center: My bet only (private table counter per user) */}
             <div className="flex-1 flex flex-col items-center justify-center pb-0.5 leading-snug">
-              <div className="text-[13.5px] font-bold text-amber-50/95 drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)]">
-                Total bet:{' '}
-                <span className="text-[#ffd54f] font-black tabular-nums">
-                  {formatCompact(poolTotals.grandTotal)}
-                </span>
-              </div>
               <div className="text-[13.5px] font-bold text-amber-50/95 drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)]">
                 My bet:{' '}
                 <span className="text-[#ffd54f] font-black tabular-nums">
@@ -1741,7 +1578,6 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
           <div className="grid grid-cols-4 gap-2 px-0.5 mb-2.5">
             {BET_BOXES.map((box) => {
               const myAmt = bets[box.key] || 0;
-              const totalAmt = poolTotals.perBox[box.key] || 0;
               const isWinningCell = phase === 'result' && box.check(winningNumber);
 
               return (
@@ -1773,9 +1609,9 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
                     />
                   )}
 
-                  {/* Top: myBet / totalBet */}
+                  {/* Top: Only my own bet coins (instant, private per player) */}
                   <span className="text-[11px] font-bold text-[#e7f8c3] leading-none tabular-nums">
-                    {formatCompact(myAmt)}/{formatCompact(totalAmt)}
+                    {formatCompact(myAmt)}
                   </span>
 
                   {/* Middle: Category label */}
@@ -1824,7 +1660,6 @@ export const RouletteGame: React.FC<RouletteGameProps> = ({
                   selected={selectedChip === chip.value}
                   onClick={() => {
                     setSelectedChip(chip.value);
-                    playSfx('chip');
                   }}
                 />
               </div>

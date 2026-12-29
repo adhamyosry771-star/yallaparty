@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { auth, db } from '../firebase';
 import { 
   doc, updateDoc, collection, query, limit, 
-  onSnapshot, setDoc, where
+  onSnapshot, setDoc, where, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { useLanguage } from '../LanguageContext';
 
@@ -21,6 +21,17 @@ const parseArabicAndEnglishFloat = (str: string): number => {
   }
   cleaned = cleaned.replace(/,/g, '.');
   return parseFloat(cleaned);
+};
+
+const toEnglishDigitsOnly = (str: string): string => {
+  if (!str) return '';
+  const arabicDigits = [/٠/g, /١/g, /٢/g, /٣/g, /٤/g, /٥/g, /٦/g, /٧/g, /٨/g, /٩/g];
+  const persianDigits = [/۰/g, /۱/g, /۲/g, /۳/g, /۴/g, /۵/g, /۶/g, /۷/g, /۸/g, /۹/g];
+  let out = String(str);
+  for (let i = 0; i < 10; i++) {
+    out = out.replace(arabicDigits[i], String(i)).replace(persianDigits[i], String(i));
+  }
+  return out.replace(/[^0-9]/g, '');
 };
 
 export const GamesControlPanel: React.FC<GamesControlPanelProps> = ({ isOpen, onClose }) => {
@@ -66,10 +77,12 @@ export const GamesControlPanel: React.FC<GamesControlPanelProps> = ({ isOpen, on
   const [rouletteGlobalSettings, setRouletteGlobalSettings] = useState<any>({
     lossThreshold: 10000000,
     globalDifficulty: 'balanced',
+    globalOutcomeMode: 'random',
     totalProfit24h: 0,
     totalRounds: 0,
     gameIcon: null
   });
+  const [rouletteLossThresholdInput, setRouletteLossThresholdInput] = useState<string>('10000000');
   const [rouletteGameIcon, setRouletteGameIcon] = useState<string | null>(null);
   const [rouletteWheelImage, setRouletteWheelImage] = useState<string | null>(null);
   const [rouletteBallAngleOffset, setRouletteBallAngleOffset] = useState<number>(0);
@@ -79,6 +92,7 @@ export const GamesControlPanel: React.FC<GamesControlPanelProps> = ({ isOpen, on
   const [rouletteActiveBets, setRouletteActiveBets] = useState<any[]>([]);
   const [roulettePlayers, setRoulettePlayers] = useState<any[]>([]);
   const [rouletteSearchQuery, setRouletteSearchQuery] = useState('');
+  const [isApplyingGlobalMode, setIsApplyingGlobalMode] = useState(false);
 
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -152,6 +166,9 @@ export const GamesControlPanel: React.FC<GamesControlPanelProps> = ({ isOpen, on
       if (snap.exists()) {
         const data = snap.data();
         setRouletteGlobalSettings(data);
+        if (typeof data.lossThreshold === 'number' && Number.isFinite(data.lossThreshold)) {
+          setRouletteLossThresholdInput(String(Math.max(0, Math.round(data.lossThreshold))));
+        }
         setRouletteGameIcon(data.gameIcon || null);
         setRouletteWheelImage(data.wheelImage || null);
         setRouletteBallAngleOffset(
@@ -193,6 +210,50 @@ export const GamesControlPanel: React.FC<GamesControlPanelProps> = ({ isOpen, on
   }, [isOpen, refreshTrigger]);
 
   if (!isOpen) return null;
+
+  const applyGlobalRouletteOutcome = async (mode: 'random' | 'forceWin' | 'forceLoss') => {
+    if (isApplyingGlobalMode) return;
+    setIsApplyingGlobalMode(true);
+    try {
+      const forcedWin = mode === 'forceWin';
+      const forcedLoss = mode === 'forceLoss';
+
+      // 1) Save global mode so any newly joining user also inherits it
+      await setDoc(
+        doc(db, "settings", "rouletteGame"),
+        { globalOutcomeMode: mode },
+        { merge: true }
+      );
+
+      // 2) Propagate directly to every user's individual forced win/loss flags
+      const idSet = new Set<string>();
+      allUsers.forEach((u) => u?.id && idSet.add(u.id));
+      roulettePlayers.forEach((p) => p?.id && idSet.add(p.id));
+      rouletteActiveBets.forEach((b) => b?.userId && idSet.add(b.userId));
+      if (auth.currentUser?.uid) idSet.add(auth.currentUser.uid);
+
+      const userIds = Array.from(idSet);
+      const CHUNK_SIZE = 400;
+      for (let i = 0; i < userIds.length; i += CHUNK_SIZE) {
+        const batch = writeBatch(db);
+        userIds.slice(i, i + CHUNK_SIZE).forEach((uid) => {
+          batch.set(
+            doc(db, "users", uid),
+            {
+              rouletteForcedWin: forcedWin,
+              rouletteForcedLoss: forcedLoss,
+            },
+            { merge: true }
+          );
+        });
+        await batch.commit();
+      }
+    } catch (err) {
+      console.error("Failed to apply global roulette mode:", err);
+    } finally {
+      setIsApplyingGlobalMode(false);
+    }
+  };
 
   const isVideoUrl = (url: string | null) => {
     if (!url) return false;
@@ -1490,32 +1551,77 @@ export const GamesControlPanel: React.FC<GamesControlPanelProps> = ({ isOpen, on
                 <label className="text-[10px] text-white/60 block font-bold">{t("حد تفعيل الخسارة التلقائية", "Loss Threshold (Coins)")}</label>
                 <div className="flex gap-1.5">
                   <input
-                    type="number"
-                    className="flex-1 min-w-0 bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white tabular-nums focus:outline-none focus:border-emerald-500 text-left"
+                    type="text"
+                    inputMode="numeric"
+                    lang="en"
                     dir="ltr"
+                    className="flex-1 min-w-0 bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs font-bold font-mono text-white tabular-nums focus:outline-none focus:border-emerald-500 text-left"
                     placeholder="10000000"
-                    defaultValue={rouletteGlobalSettings?.lossThreshold || 10000000}
+                    value={rouletteLossThresholdInput}
+                    onChange={(e) => setRouletteLossThresholdInput(toEnglishDigitsOnly(e.target.value))}
                     id="roulette-loss-threshold"
                   />
                   <button
                     onClick={() => {
-                      const val = (document.getElementById('roulette-loss-threshold') as HTMLInputElement)?.value;
-                      const parsed = parseInt(val) || 10000000;
+                      const cleaned = toEnglishDigitsOnly(rouletteLossThresholdInput);
+                      const parsed = cleaned ? parseInt(cleaned, 10) : 0;
+                      setRouletteLossThresholdInput(String(parsed));
                       setDoc(doc(db, "settings", "rouletteGame"), { lossThreshold: parsed }, { merge: true });
+                      setSaveFeedback(prev => ({ ...prev, threshold_rouletteGame: true }));
+                      setTimeout(() => {
+                        setSaveFeedback(prev => ({ ...prev, threshold_rouletteGame: false }));
+                      }, 1500);
                     }}
                     className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[10px] font-black whitespace-nowrap shrink-0"
                   >
-                    {t("تحديث", "Update")}
+                    {saveFeedback.threshold_rouletteGame ? t("تم", "Saved") : t("تحديث", "Update")}
                   </button>
                 </div>
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] text-white/60 block font-bold whitespace-nowrap">{t("مستوى الصعوبة", "Global Difficulty")}</label>
+                <label className="text-[10px] text-white/60 block font-bold whitespace-nowrap">{t("وضع النتيجة لجميع المستخدمين", "Global Outcome Mode")}</label>
+                <div className="grid grid-cols-3 gap-1.5 bg-black/30 p-1 rounded-xl border border-white/5">
+                  {([
+                    { key: 'random', ar: 'عشوائي', en: 'Random', activeCls: 'bg-sky-600 text-white border-sky-400/50' },
+                    { key: 'forceWin', ar: 'مكسب عام', en: 'Global Win', activeCls: 'bg-emerald-600 text-white border-emerald-400/50' },
+                    { key: 'forceLoss', ar: 'خسارة عامة', en: 'Global Loss', activeCls: 'bg-rose-600 text-white border-rose-400/50' },
+                  ] as const).map((item) => {
+                    const currentMode = rouletteGlobalSettings?.globalOutcomeMode || 'random';
+                    const active = currentMode === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        disabled={isApplyingGlobalMode}
+                        onClick={() => applyGlobalRouletteOutcome(item.key)}
+                        className={`py-1.5 px-1.5 rounded-lg text-[10px] font-black border transition-all whitespace-nowrap disabled:opacity-60 ${
+                          active
+                            ? item.activeCls
+                            : 'bg-transparent text-white/50 border-transparent hover:text-white/80'
+                        }`}
+                      >
+                        {t(item.ar, item.en)}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[9.5px] text-white/45 font-bold leading-snug">
+                  {(rouletteGlobalSettings?.globalOutcomeMode || 'random') === 'forceWin'
+                    ? t("مفعّل للجميع: كل المستخدمين يحققون مكسبًا.", "Active for all: every user wins.")
+                    : (rouletteGlobalSettings?.globalOutcomeMode || 'random') === 'forceLoss'
+                      ? t("مفعّل للجميع: كل المستخدمين يخسرون.", "Active for all: every user loses.")
+                      : t("مفعّل للجميع: نظام عشوائي روليت أوروبية مع تطبيق مستوى الصعوبة بالأسفل.", "Active for all: fair European Roulette with the difficulty below.")}
+                </p>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] text-white/60 block font-bold whitespace-nowrap">{t("مستوى الصعوبة لجميع المستخدمين", "Global Difficulty")}</label>
                 <div className="grid grid-cols-3 gap-1.5 bg-black/30 p-1 rounded-xl border border-white/5">
                   {(['easy', 'balanced', 'hard'] as const).map((lvl) => (
                     <button
                       key={lvl}
+                      type="button"
                       onClick={() => setDoc(doc(db, "settings", "rouletteGame"), { globalDifficulty: lvl }, { merge: true })}
                       className={`py-1.5 px-2 rounded-lg text-[10px] font-black border transition-all whitespace-nowrap ${
                         (rouletteGlobalSettings?.globalDifficulty || 'balanced') === lvl
