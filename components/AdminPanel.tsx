@@ -2778,9 +2778,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
                         currentPassword: u.secretClubPassword || ''
                       });
                     }} 
-                    className={`${u.hasSecretClub ? 'bg-amber-500/30 text-amber-300 border-amber-500/50 shadow-[0_0_8px_rgba(245,158,11,0.2)]' : 'bg-amber-500/10 text-amber-500/60 border-amber-500/30'} text-[10px] py-2 rounded-xl border font-black transition-all flex items-center justify-center gap-1`}
+                    className={`col-span-2 w-full ${u.hasSecretClub ? 'bg-amber-500/25 text-amber-300' : 'bg-amber-500/10 text-amber-400/80'} text-[10px] py-2 px-3 rounded-xl font-black transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap`}
                   >
-                    <i className="fas fa-user-secret text-[10px]"></i>
+                    <i className="fas fa-user-secret text-[10px] shrink-0"></i>
                     <span>{u.hasSecretClub ? 'سحب / تعديل النادي السري' : 'منح النادي السري'}</span>
                   </button>
                 </div>
@@ -6764,7 +6764,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
                   await handleSaveSecretClub(showSecretClubModal.uid, pass, true);
                   setShowSecretClubModal(null);
                 }} 
-                className="w-full bg-amber-600 hover:bg-amber-500 py-3 rounded-xl text-xs font-black text-white shadow-lg active:scale-95 transition-all"
+                className="w-full bg-amber-600 hover:bg-amber-500 py-3 rounded-xl text-xs font-black text-white active:scale-95 transition-all whitespace-nowrap"
               >
                 {showSecretClubModal.currentStatus ? 'حفظ / تحديث الباسورد' : 'تأكيد ومنح النادي السري'}
               </button>
@@ -6777,7 +6777,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
                       setShowSecretClubModal(null);
                     }
                   }} 
-                  className="w-full bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/30 py-2.5 rounded-xl text-xs font-black text-rose-400 active:scale-95 transition-all"
+                  className="w-full bg-rose-600/20 hover:bg-rose-600/30 py-2.5 rounded-xl text-xs font-black text-rose-400 active:scale-95 transition-all whitespace-nowrap"
                 >
                   سحب النادي السري
                 </button>

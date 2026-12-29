@@ -9,6 +9,7 @@ import { auth, db } from '../firebase';
 import { FruitsGame } from './FruitsGame';
 import { AviatorGame } from './AviatorGame';
 import { Lucky77Game } from './Lucky77Game';
+import { RouletteGame } from './RouletteGame';
 import { getWealthLevelInfo, getCharismaLevelInfo } from '../utils';
 import { FlagIcon } from './ProfilePage';
 import { ChatBubbleFrame } from './ChatBubbleFrame';
@@ -1057,6 +1058,7 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
   const [fruitsSettings, setFruitsSettings] = useState<any>(null);
   const [aviatorSettings, setAviatorSettings] = useState<any>(null);
   const [lucky77Settings, setLucky77Settings] = useState<any>(null);
+  const [rouletteSettings, setRouletteSettings] = useState<any>(null);
   const [popupPartnerData, setPopupPartnerData] = useState<any>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
 
@@ -1894,8 +1896,11 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
     const unsubLucky77 = onSnapshot(doc(db, "settings", "lucky77Game"), (snap) => {
       if (snap.exists()) setLucky77Settings(snap.data());
     });
+    const unsubRoulette = onSnapshot(doc(db, "settings", "rouletteGame"), (snap) => {
+      if (snap.exists()) setRouletteSettings(snap.data());
+    });
     return () => {
-      unsubDesign(); unsubDefaultProps(); unsubEmojis(); unsubGifts(); unsubCp(); unsubFruits(); unsubAviator(); unsubLucky77();
+      unsubDesign(); unsubDefaultProps(); unsubEmojis(); unsubGifts(); unsubCp(); unsubFruits(); unsubAviator(); unsubLucky77(); unsubRoulette();
     };
   }, []);
 
@@ -3341,8 +3346,24 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
                   <span className="text-[10px] font-black text-white/70 tracking-tighter text-center">{t("Lucky 77", "Lucky 77")}</span>
                 </button>
                 
+                <button 
+                  onClick={() => { setActiveGame('roulette'); setShowGamesMenu(false); }}
+                  className="flex flex-col items-center gap-2 group active:scale-95 transition-all"
+                >
+                  <div className={`w-14 h-14 rounded-2xl shadow-lg overflow-hidden ${!rouletteSettings?.gameIcon ? 'bg-gradient-to-br from-emerald-500 via-amber-500 to-red-600 p-[1px]' : ''}`}>
+                    {rouletteSettings?.gameIcon ? (
+                      <img src={rouletteSettings.gameIcon} className="w-full h-full object-cover group-hover:scale-110 transition-transform" alt="Roulette" />
+                    ) : (
+                      <div className="w-full h-full rounded-2xl bg-[#0d3b20] flex items-center justify-center border border-amber-300/30">
+                        <span className="text-2xl group-hover:rotate-45 transition-transform duration-300">🎡</span>
+                      </div>
+                    )}
+                  </div>
+                  <span className="text-[10px] font-black text-white/70 tracking-tighter text-center">{t("لعبة الروليت", "Roulette")}</span>
+                </button>
+                
                 {/* Placeholder for future games */}
-                {[...Array(5)].map((_, i) => (
+                {[...Array(4)].map((_, i) => (
                   <div key={i} className="flex flex-col items-center gap-2 opacity-20">
                     <div className="w-14 h-14 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center">
                       <i className="fas fa-lock text-xs text-white/40"></i>
@@ -3374,6 +3395,14 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
 
       {activeGame === 'lucky77' && (
         <Lucky77Game 
+          onClose={() => setActiveGame(null)} 
+          userBalance={currentUserData?.coins || 0}
+          onUpdateBalance={handleUpdateBalance}
+        />
+      )}
+
+      {activeGame === 'roulette' && (
+        <RouletteGame 
           onClose={() => setActiveGame(null)} 
           userBalance={currentUserData?.coins || 0}
           onUpdateBalance={handleUpdateBalance}
