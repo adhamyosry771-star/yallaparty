@@ -185,7 +185,10 @@ const App: React.FC = () => {
     const unsubWealth = onSnapshot(query(collection(db, "users"), orderBy("wealthXP", "desc"), limit(5)), (snap) => {
       const list: any[] = [];
       snap.forEach((d) => {
-        list.push({ id: d.id, ...d.data() });
+        const data = d.data();
+        if ((Number(data?.wealthXP) || 0) > 0) {
+          list.push({ id: d.id, ...data });
+        }
       });
       setTopWealthUsers(list);
     }, (error) => {
@@ -195,7 +198,10 @@ const App: React.FC = () => {
     const unsubCharisma = onSnapshot(query(collection(db, "users"), orderBy("charismaXP", "desc"), limit(5)), (snap) => {
       const list: any[] = [];
       snap.forEach((d) => {
-        list.push({ id: d.id, ...d.data() });
+        const data = d.data();
+        if ((Number(data?.charismaXP) || 0) > 0) {
+          list.push({ id: d.id, ...data });
+        }
       });
       setTopCharismaUsers(list);
     }, (error) => {
@@ -1638,39 +1644,21 @@ const App: React.FC = () => {
 
 // Component for rendering Top 1, Top 2, and Top 3 user avatars and customizable podium frames on the main buttons
 const PodiumOverlay: React.FC<{ mode: 'wealth' | 'charisma', designSettings: any, allUsers: any[] }> = ({ mode, designSettings, allUsers }) => {
-  const { t } = useLanguage();
-  
   const getTop3Users = (mode: 'wealth' | 'charisma') => {
     const list = [...allUsers]
-      .map(u => ({ ...u, score: mode === 'charisma' ? (u.charismaXP || 0) : (u.wealthXP || 0) }))
+      .map(u => ({ ...u, score: mode === 'charisma' ? (Number(u.charismaXP) || 0) : (Number(u.wealthXP) || 0) }))
+      .filter(u => u.score > 0)
       .sort((a, b) => b.score - a.score);
 
-    // Mock fallbacks
-    const fallbackTop1 = {
-      id: "mock-1",
-      displayName: t("أدهم يسري", "Adham Yosry"),
-      photoURL: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150"
-    };
-    const fallbackTop2 = {
-      id: "mock-2",
-      displayName: t("رائد فضاء", "Space Traveler"),
-      photoURL: "https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=150"
-    };
-    const fallbackTop3 = {
-      id: "mock-3",
-      displayName: t("مستكشف", "Explorer"),
-      photoURL: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150"
-    };
-
     return [
-      list[0] || fallbackTop1,
-      list[1] || fallbackTop2,
-      list[2] || fallbackTop3
+      list[0] || null,
+      list[1] || null,
+      list[2] || null
     ];
   };
 
   const getUserAvatar = (userObj: any) => {
-    if (!userObj) return "https://space-yalla.web.app/default-avatar.png";
+    if (!userObj) return "";
     if (userObj.animatedAvatar && String(userObj.animatedAvatar).trim() !== "") {
       return userObj.animatedAvatar;
     }
@@ -1690,7 +1678,9 @@ const PodiumOverlay: React.FC<{ mode: 'wealth' | 'charisma', designSettings: any
   };
 
   const renderAvatar = (userObj: any, sizeClass: string) => {
+    if (!userObj) return null;
     const url = getUserAvatar(userObj);
+    if (!url) return null;
     const isVid = url.match(/\.(mp4|webm|ogg|mov)$/) !== null || url.includes('video');
     
     if (isVid) {

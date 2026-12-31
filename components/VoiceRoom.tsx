@@ -132,11 +132,11 @@ const FlyingGiftItem: React.FC<{
           src={icon}
           alt=""
           draggable={false}
-          className="w-full h-full object-contain drop-shadow-[0_0_16px_rgba(250,204,21,0.75)]"
+          className="w-full h-full object-contain"
         />
       ) : (
         <span
-          className="drop-shadow-[0_0_14px_rgba(250,204,21,0.75)] leading-none"
+          className="leading-none"
           style={{ fontSize: `${Math.max(18, Math.round(size * 0.72))}px` }}
         >
           {icon}
@@ -338,6 +338,8 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
 
   const isEffectsEnabledRef = useRef(isEffectsEnabled);
   isEffectsEnabledRef.current = isEffectsEnabled;
+  const isMinimizedRef = useRef(isMinimized);
+  isMinimizedRef.current = isMinimized;
   const animatedMsgIds = useRef<Set<string>>(new Set());
 
   // Agora RTC Config & Audio Handling
@@ -796,13 +798,19 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
     durationMs: number;
   }>>([]);
 
+  useEffect(() => {
+    if (isMinimized) {
+      setFlyingGifts([]);
+    }
+  }, [isMinimized]);
+
   const triggerFlyingGifts = (
     giftIcon: string,
     recipientIds: string[],
     qty: number = 1,
     fromCombo: boolean = false
   ) => {
-    if (!giftIcon || !recipientIds?.length) return;
+    if (!giftIcon || !recipientIds?.length || isMinimizedRef.current) return;
     const ds = designSettingsRef.current;
     const comboIconSize = typeof ds?.luckyComboIconSize === 'number'
       ? ds.luckyComboIconSize
@@ -1338,6 +1346,12 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
         return true;
       }
       if (showRoomSettings) {
+        setEditRoomTitle(currentRoom.title);
+        setEditRoomDescription(currentRoom.description || '');
+        setEditRoomCover(currentRoom.coverImage);
+        setEditRoomBg(currentRoom.roomBackground || '');
+        setEditMicCount(currentRoom.micCount || 10);
+        setShowBgSelector(false);
         setShowRoomSettings(false);
         return true;
       }
@@ -1477,12 +1491,14 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
             !playedFlyingGiftIdsRef.current.has(change.doc.id)
           ) {
             playedFlyingGiftIdsRef.current.add(change.doc.id);
-            triggerFlyingGifts(
-              docData.giftIcon,
-              docData.recipientIds,
-              docData.giftQty || 1,
-              !!(docData.isLuckyGift || docData.isLuckyWin)
-            );
+            if (!isMinimizedRef.current) {
+              triggerFlyingGifts(
+                docData.giftIcon,
+                docData.recipientIds,
+                docData.giftQty || 1,
+                !!(docData.isLuckyGift || docData.isLuckyWin)
+              );
+            }
           }
         }
       });
@@ -3520,7 +3536,18 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
       {showRoomSettings && (
         <div className="fixed inset-0 z-[600] bg-[#1a0b2e] flex flex-col animate-in slide-in-from-bottom duration-300" dir={language === 'ar' ? 'rtl' : 'ltr'}>
           <header className="p-4 flex items-center justify-between border-b border-white/5 bg-[#0d051a]">
-            <button onClick={() => setShowRoomSettings(false)} className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center text-white active:scale-90 transition-all">
+            <button
+              onClick={() => {
+                setEditRoomTitle(currentRoom.title);
+                setEditRoomDescription(currentRoom.description || '');
+                setEditRoomCover(currentRoom.coverImage);
+                setEditRoomBg(currentRoom.roomBackground || '');
+                setEditMicCount(currentRoom.micCount || 10);
+                setShowBgSelector(false);
+                setShowRoomSettings(false);
+              }}
+              className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center text-white active:scale-90 transition-all"
+            >
               <i className="fas fa-times"></i>
             </button>
             <h2 className="text-sm font-black text-white">{t("إعدادات الغرفة", "Room Settings")}</h2>
@@ -3557,7 +3584,7 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
                     <label className="text-[10px] font-black text-purple-400 uppercase tracking-widest">{t("وصف الغرفة", "Room Description")}</label>
                     <span className="text-[9px] font-bold text-white/40">{editRoomDescription.length}/250</span>
                   </div>
-                  <textarea value={editRoomDescription} maxLength={250} onChange={(e) => setEditRoomDescription(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 px-5 text-sm text-white outline-none h-32 focus:border-purple-500/40 transition-all shadow-inner text-start" placeholder={t("اكتب وصفاً أو ترحيباً خاصاً لزوار غرفتك...", "Write a description or a special greeting for your room visitors...")} />
+                  <textarea value={editRoomDescription} maxLength={250} onChange={(e) => setEditRoomDescription(e.target.value)} className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 px-5 text-sm text-white outline-none h-32 resize-none focus:border-purple-500/40 transition-all shadow-inner text-start" placeholder={t("اكتب وصفاً أو ترحيباً خاصاً لزوار غرفتك...", "Write a description or a special greeting for your room visitors...")} />
                 </div>
                 
                 <div className="space-y-3">
@@ -3629,14 +3656,9 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
                 
                 <div className="grid grid-cols-3 gap-3">
                   {availableBgs.map((bg) => (
-                    <div key={bg.id} onClick={async () => {
+                    <div key={bg.id} onClick={() => {
                       setEditRoomBg(bg.imageUrl);
                       setShowBgSelector(false);
-                      try {
-                        await updateDoc(doc(db, "rooms", currentRoom.id), { roomBackground: bg.imageUrl });
-                      } catch (err) {
-                        console.error("Error setting background instantly:", err);
-                      }
                     }} className={`relative aspect-[9/16] rounded-2xl overflow-hidden cursor-pointer border-2 transition-all ${editRoomBg === bg.imageUrl ? 'border-purple-500 scale-95 shadow-[0_0_15px_rgba(168,85,247,0.4)]' : 'border-transparent opacity-60'}`}>
                       {isVideoUrl(bg.imageUrl) ? <video src={bg.imageUrl} autoPlay loop muted playsInline className="w-full h-full object-cover" /> : <img src={bg.imageUrl} className="w-full h-full object-cover" alt="Background" />}
                       {bg.remainingDays !== undefined && (
@@ -4644,7 +4666,7 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
       )}
 
       {/* Flying Gifts Overlay: portaled to document.body with pure LTR viewport coordinates */}
-      {flyingGifts.length > 0 && createPortal(
+      {!isMinimized && flyingGifts.length > 0 && createPortal(
         <div
           dir="ltr"
           className="fixed inset-0 pointer-events-none z-[9995] overflow-hidden"

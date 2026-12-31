@@ -46,7 +46,9 @@ export const WealthLeaderboardPage: React.FC<WealthLeaderboardPageProps> = ({
       const usersList: any[] = [];
       snapshot.forEach((docSnap) => {
         const data = docSnap.data();
-        usersList.push({ id: docSnap.id, ...data });
+        if ((Number(data?.[xpField]) || 0) > 0) {
+          usersList.push({ id: docSnap.id, ...data });
+        }
       });
       
       setTopUsers(usersList);
@@ -107,37 +109,13 @@ export const WealthLeaderboardPage: React.FC<WealthLeaderboardPageProps> = ({
 
   const displayUsers = [...topUsers]
     .map(u => ({ ...u, displayXP: getDisplayXP(u) }))
+    .filter(u => u.displayXP > 0)
     .sort((a, b) => b.displayXP - a.displayXP);
 
-  const mockTop1 = {
-    id: "mock-1",
-    displayName: t("أدهم يسري", "Adham Yosry"),
-    wealthXP: 154300,
-    charismaXP: 154300,
-    displayXP: 154300,
-    photoURL: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150"
-  };
-  const mockTop2 = {
-    id: "mock-2",
-    displayName: t("رائد فضاء", "Space Traveler"),
-    wealthXP: 128400,
-    charismaXP: 128400,
-    displayXP: 128400,
-    photoURL: "https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=150"
-  };
-  const mockTop3 = {
-    id: "mock-3",
-    displayName: t("مستكشف", "Explorer"),
-    wealthXP: 94200,
-    charismaXP: 94200,
-    displayXP: 94200,
-    photoURL: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150"
-  };
-
-  const top1 = displayUsers[0] || mockTop1;
-  const top2 = displayUsers[1] || mockTop2;
-  const top3 = displayUsers[2] || mockTop3;
-  const restUsers = displayUsers.length > 3 ? displayUsers.slice(3).filter(u => u.displayXP > 0) : [];
+  const top1 = displayUsers[0] || null;
+  const top2 = displayUsers[1] || null;
+  const top3 = displayUsers[2] || null;
+  const restUsers = displayUsers.length > 3 ? displayUsers.slice(3) : [];
 
   const renderUserAvatar = (userObj: any, sizeClass: string = "w-full h-full rounded-full") => {
     const isVideo = userObj?.animatedAvatar && isVideoUrl(userObj.animatedAvatar);
@@ -285,171 +263,173 @@ export const WealthLeaderboardPage: React.FC<WealthLeaderboardPageProps> = ({
           {isLoading ? (
             /* Ambient transition spacer while loading completes */
             <div className="flex-1" />
-          ) : displayUsers.length === 0 ? (
-            <div className="h-64 flex flex-col items-center justify-center gap-2 opacity-40 my-auto">
-              <i className="fas fa-crown text-4xl text-purple-400 animate-pulse"></i>
-              <p className="text-xs font-black">{t("القائمة فارغة حالياً", "The board is currently empty")}</p>
-            </div>
           ) : (
             <div className="space-y-8 animate-fade-in font-sans">
               {/* Podium View (Top 3) - Left = Top 2, Center = Top 1, Right = Top 3 */}
               <div 
-                className="grid grid-cols-3 gap-1 pt-6 items-end justify-center max-w-[265px] mx-auto relative min-h-[250px] overflow-visible"
+                className="grid grid-cols-3 gap-1 pt-6 items-end justify-center w-full max-w-[265px] mx-auto relative min-h-[250px] overflow-visible"
                 style={{ transform: 'translateY(1%)' }}
               >
                 
                 {/* Rank 2 (Left Column) */}
                 <div className="flex flex-col items-center space-y-2 relative" style={{ transform: 'translateY(185px)' }}>
-                  {top2 && (
-                    <>
-                      <div className="relative w-20 h-20 z-10 flex items-center justify-center">
-                        {/* Custom Wing Behind Avatar */}
-                        {wingTop2 && (
-                           <img 
-                             src={wingTop2} 
-                             className="absolute left-1/2 -translate-x-1/2 w-[210px] h-[210px] max-w-none object-contain pointer-events-none z-0" 
-                             style={{ top: '16px' }}
-                             alt="Wing 2"
-                           />
-                        )}
+                  <div className="relative w-20 h-20 z-10 flex items-center justify-center">
+                    {/* Custom Wing Behind Avatar */}
+                    {wingTop2 && (
+                       <img 
+                         src={wingTop2} 
+                         className="absolute left-1/2 -translate-x-1/2 w-[210px] h-[210px] max-w-none object-contain pointer-events-none z-0" 
+                         style={{ top: '16px' }}
+                         alt="Wing 2"
+                       />
+                    )}
 
-                        {/* Composite Frame and Avatar wrapper */}
+                    {/* Composite Frame and Avatar wrapper */}
+                    <div 
+                       className="absolute inset-0 z-10"
+                       style={{ transform: 'translateY(22px) scale(1.14)' }}
+                    >
+                      {top2 && (
                         <div 
-                           className="absolute inset-0 z-10"
-                           style={{ transform: 'translateY(22px) scale(1.14)' }}
+                          className="absolute z-10 flex items-center justify-center overflow-hidden rounded-full"
+                          style={{ inset: frameTop2 ? '19%' : '0%' }}
                         >
-                          <div 
-                            className="absolute z-10 flex items-center justify-center overflow-hidden rounded-full"
-                            style={{ inset: frameTop2 ? '19%' : '0%' }}
-                          >
-                            {renderUserAvatar(top2, "w-full h-full object-cover rounded-full")}
-                          </div>
-
-                          {/* Custom Frame */}
-                          {frameTop2 && (
-                            <img 
-                              src={frameTop2} 
-                              className="absolute inset-0 w-full h-full object-contain pointer-events-none z-20" 
-                              alt="Frame 2"
-                            />
-                          )}
+                          {renderUserAvatar(top2, "w-full h-full object-cover rounded-full")}
                         </div>
-                      </div>
+                      )}
 
-                      <div className="text-center z-10 w-full px-1 flex flex-col items-center gap-0.5" style={{ transform: 'translateY(24px)' }}>
-                        <p className="text-[10px] font-black text-white truncate max-w-[80px] mx-auto text-shadow-sm leading-tight">{top2.displayName}</p>
-                        
-                        <p className={`text-[8px] font-black ${xpColor} flex items-center justify-center gap-0.5 mt-0.5`}>
-                          <i className={`${xpIcon} text-[7px]`}></i>
-                          {top2.displayXP.toLocaleString('en-US')}
-                        </p>
-                      </div>
-                    </>
-                  )}
+                      {/* Custom Frame */}
+                      {frameTop2 && (
+                        <img 
+                          src={frameTop2} 
+                          className="absolute inset-0 w-full h-full object-contain pointer-events-none z-20" 
+                          alt="Frame 2"
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  <div
+                    className={`text-center z-10 w-full px-1 flex flex-col items-center gap-0.5 ${top2 ? '' : 'invisible pointer-events-none select-none'}`}
+                    style={{ transform: 'translateY(24px)' }}
+                  >
+                    <p className="text-[10px] font-black text-white truncate max-w-[80px] mx-auto text-shadow-sm leading-tight">
+                      {top2 ? top2.displayName : '—'}
+                    </p>
+                    <p className={`text-[8px] font-black ${xpColor} flex items-center justify-center gap-0.5 mt-0.5`}>
+                      <i className={`${xpIcon} text-[7px]`}></i>
+                      {top2 ? top2.displayXP.toLocaleString('en-US') : '0'}
+                    </p>
+                  </div>
                 </div>
 
                 {/* Rank 1 (Center Column - Elevated) */}
                 <div className="flex flex-col items-center space-y-2 relative -top-3 overflow-visible" style={{ transform: 'translateY(73px)' }}>
-                  {top1 && (
-                    <>
-                      <div className="relative w-24 h-24 z-10 flex items-center justify-center">
-                        {/* Custom Wing Behind Avatar */}
-                        {wingTop1 && (
-                          <img 
-                            src={wingTop1} 
-                            className="absolute -top-26 left-1/2 -translate-x-1/2 w-[310px] h-[310px] max-w-none object-contain pointer-events-none z-0" 
-                            alt="Wing 1"
-                          />
-                        )}
+                  <div className="relative w-24 h-24 z-10 flex items-center justify-center">
+                    {/* Custom Wing Behind Avatar */}
+                    {wingTop1 && (
+                      <img 
+                        src={wingTop1} 
+                        className="absolute -top-26 left-1/2 -translate-x-1/2 w-[310px] h-[310px] max-w-none object-contain pointer-events-none z-0" 
+                        alt="Wing 1"
+                      />
+                    )}
 
-                        {/* Composite Frame and Avatar wrapper */}
+                    {/* Composite Frame and Avatar wrapper */}
+                    <div 
+                       className="absolute inset-0 z-10"
+                       style={{ transform: 'translateY(-48px) scale(1.14)' }}
+                    >
+                      {top1 && (
                         <div 
-                           className="absolute inset-0 z-10"
-                           style={{ transform: 'translateY(-48px) scale(1.14)' }}
+                          className="absolute z-10 flex items-center justify-center overflow-hidden rounded-full"
+                          style={{ inset: frameTop1 ? '19%' : '0%' }}
                         >
-                          <div 
-                            className="absolute z-10 flex items-center justify-center overflow-hidden rounded-full"
-                            style={{ inset: frameTop1 ? '19%' : '0%' }}
-                          >
-                            {renderUserAvatar(top1, "w-full h-full object-cover rounded-full")}
-                          </div>
-
-                          {/* Custom Frame */}
-                          {frameTop1 && (
-                            <img 
-                              src={frameTop1} 
-                              className="absolute inset-0 w-full h-full object-contain pointer-events-none z-20" 
-                              alt="Frame 1"
-                            />
-                          )}
+                          {renderUserAvatar(top1, "w-full h-full object-cover rounded-full")}
                         </div>
-                      </div>
+                      )}
 
-                      <div className="text-center z-10 w-full px-1 flex flex-col items-center gap-0.5" style={{ transform: 'translateY(-45px)' }}>
-                        <p className="text-[11px] font-black text-white truncate max-w-[90px] mx-auto text-shadow-md leading-tight">{top1.displayName}</p>
-                        
-                        <p className={`text-[9px] font-black ${xpColor} flex items-center justify-center gap-0.5 mt-0.5`}>
-                          <i className={`${xpIcon} text-[8px]`}></i>
-                          {top1.displayXP.toLocaleString('en-US')}
-                        </p>
-                      </div>
-                    </>
-                  )}
+                      {/* Custom Frame */}
+                      {frameTop1 && (
+                        <img 
+                          src={frameTop1} 
+                          className="absolute inset-0 w-full h-full object-contain pointer-events-none z-20" 
+                          alt="Frame 1"
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  <div
+                    className={`text-center z-10 w-full px-1 flex flex-col items-center gap-0.5 ${top1 ? '' : 'invisible pointer-events-none select-none'}`}
+                    style={{ transform: 'translateY(-45px)' }}
+                  >
+                    <p className="text-[11px] font-black text-white truncate max-w-[90px] mx-auto text-shadow-md leading-tight">
+                      {top1 ? top1.displayName : '—'}
+                    </p>
+                    <p className={`text-[9px] font-black ${xpColor} flex items-center justify-center gap-0.5 mt-0.5`}>
+                      <i className={`${xpIcon} text-[8px]`}></i>
+                      {top1 ? top1.displayXP.toLocaleString('en-US') : '0'}
+                    </p>
+                  </div>
                 </div>
 
                 {/* Rank 3 (Right Column) */}
                 <div className="flex flex-col items-center space-y-2 relative" style={{ transform: 'translateY(185px)' }}>
-                  {top3 && (
-                    <>
-                      <div className="relative w-20 h-20 z-10 flex items-center justify-center">
-                        {/* Custom Wing Behind Avatar */}
-                        {wingTop3 && (
-                          <img 
-                            src={wingTop3} 
-                            className="absolute left-1/2 -translate-x-1/2 w-[210px] h-[210px] max-w-none object-contain pointer-events-none z-0" 
-                            style={{ top: '16px' }}
-                            alt="Wing 3"
-                          />
-                        )}
+                  <div className="relative w-20 h-20 z-10 flex items-center justify-center">
+                    {/* Custom Wing Behind Avatar */}
+                    {wingTop3 && (
+                      <img 
+                        src={wingTop3} 
+                        className="absolute left-1/2 -translate-x-1/2 w-[210px] h-[210px] max-w-none object-contain pointer-events-none z-0" 
+                        style={{ top: '16px' }}
+                        alt="Wing 3"
+                      />
+                    )}
 
-                        {/* Composite Frame and Avatar wrapper */}
+                    {/* Composite Frame and Avatar wrapper */}
+                    <div 
+                       className="absolute inset-0 z-10"
+                       style={{ transform: 'translateY(22px) scale(1.14)' }}
+                    >
+                      {top3 && (
                         <div 
-                           className="absolute inset-0 z-10"
-                           style={{ transform: 'translateY(22px) scale(1.14)' }}
+                          className="absolute z-10 flex items-center justify-center overflow-hidden rounded-full"
+                          style={{ inset: frameTop3 ? '19%' : '0%' }}
                         >
-                          <div 
-                            className="absolute z-10 flex items-center justify-center overflow-hidden rounded-full"
-                            style={{ inset: frameTop3 ? '19%' : '0%' }}
-                          >
-                            {renderUserAvatar(top3, "w-full h-full object-cover rounded-full")}
-                          </div>
-
-                          {/* Custom Frame */}
-                          {frameTop3 && (
-                            <img 
-                              src={frameTop3} 
-                              className="absolute inset-0 w-full h-full object-contain pointer-events-none z-20" 
-                              alt="Frame 3"
-                            />
-                          )}
+                          {renderUserAvatar(top3, "w-full h-full object-cover rounded-full")}
                         </div>
-                      </div>
+                      )}
 
-                      <div className="text-center z-10 w-full px-1 flex flex-col items-center gap-0.5" style={{ transform: 'translateY(24px)' }}>
-                        <p className="text-[10px] font-black text-white truncate max-w-[80px] mx-auto text-shadow-sm leading-tight">{top3.displayName}</p>
-                        
-                        <p className={`text-[8px] font-black ${xpColor} flex items-center justify-center gap-0.5 mt-0.5`}>
-                          <i className={`${xpIcon} text-[7px]`}></i>
-                          {top3.displayXP.toLocaleString('en-US')}
-                        </p>
-                      </div>
-                    </>
-                  )}
+                      {/* Custom Frame */}
+                      {frameTop3 && (
+                        <img 
+                          src={frameTop3} 
+                          className="absolute inset-0 w-full h-full object-contain pointer-events-none z-20" 
+                          alt="Frame 3"
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  <div
+                    className={`text-center z-10 w-full px-1 flex flex-col items-center gap-0.5 ${top3 ? '' : 'invisible pointer-events-none select-none'}`}
+                    style={{ transform: 'translateY(24px)' }}
+                  >
+                    <p className="text-[10px] font-black text-white truncate max-w-[80px] mx-auto text-shadow-sm leading-tight">
+                      {top3 ? top3.displayName : '—'}
+                    </p>
+                    <p className={`text-[8px] font-black ${xpColor} flex items-center justify-center gap-0.5 mt-0.5`}>
+                      <i className={`${xpIcon} text-[7px]`}></i>
+                      {top3 ? top3.displayXP.toLocaleString('en-US') : '0'}
+                    </p>
+                  </div>
                 </div>
 
               </div>
 
               {/* Ranks 4+ Scroll Area */}
+              {restUsers.length > 0 && (
               <div className="space-y-2 max-w-sm mx-auto pt-[275px] pb-8 font-sans">
                 {restUsers.map((user, index) => {
                   const rank = index + 4;
@@ -579,6 +559,7 @@ export const WealthLeaderboardPage: React.FC<WealthLeaderboardPageProps> = ({
                   );
                 })}
               </div>
+              )}
             </div>
           )}
         </div>

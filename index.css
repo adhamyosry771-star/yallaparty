@@ -18,6 +18,10 @@ body.admin-user, body.admin-user * {
   display: none;
 }
 
+textarea {
+  resize: none !important;
+}
+
 @keyframes luckyCirclePulse {
   0%, 100% {
     transform: scale(1);
