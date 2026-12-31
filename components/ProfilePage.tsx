@@ -37,6 +37,7 @@ import { AgencyWalletModal } from "./AgencyWalletModal";
 import { StoreModal } from "./StoreModal";
 import { GamesControlPanel } from "./GamesControlPanel";
 import { getWealthLevelInfo, getCharismaLevelInfo } from "../utils";
+import { LevelBadge, useLevelIcons } from "./LevelBadge";
 import { useLanguage } from "../LanguageContext";
 
 export const getFlagUrl = (code?: string, flagEmoji?: string) => {
@@ -133,6 +134,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   );
 
   const [defaultImages, setDefaultImages] = useState<any>(null);
+  const levelIcons = useLevelIcons();
 
   const [newName, setNewName] = useState(initialUserData?.displayName || "");
   const [newBio, setNewBio] = useState(initialUserData?.bio || "");
@@ -1182,25 +1184,21 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             </div>
 
             {/* Compact Level Badges */}
-            <div className="flex gap-2 mt-2 animate-in slide-in-from-left duration-500">
+            <div
+              className="flex items-center mt-2 animate-in slide-in-from-left duration-500"
+              style={{ gap: `${levelIcons.style.mdGap}px` }}
+            >
               {/* Wealth Badge */}
               {(() => {
                 const info = getWealthLevelInfo(liveUserData?.wealthXP || 0);
                 return (
-                  <div
-                    className={`flex items-center gap-1.5 px-3 py-1 rounded-full border ${info.tier.border} ${info.tier.bg} backdrop-blur-md shadow-lg`}
-                  >
-                    <div
-                      className={`w-4 h-4 rounded-full ${info.tier.bar} flex items-center justify-center text-[8px] text-white`}
-                    >
-                      <i className="fas fa-crown"></i>
-                    </div>
-                    <span
-                      className={`text-[10px] font-black ${info.tier.color}`}
-                    >
-                      {info.level}
-                    </span>
-                  </div>
+                  <LevelBadge
+                    type="wealth"
+                    level={info.level}
+                    tier={info.tier}
+                    size="md"
+                    context="profile"
+                  />
                 );
               })()}
 
@@ -1210,20 +1208,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   liveUserData?.charismaXP || 0,
                 );
                 return (
-                  <div
-                    className={`flex items-center gap-1.5 px-3 py-1 rounded-full border ${info.tier.border} ${info.tier.bg} backdrop-blur-md shadow-lg`}
-                  >
-                    <div
-                      className={`w-4 h-4 rounded-full ${info.tier.bar} flex items-center justify-center text-[8px] text-white`}
-                    >
-                      <i className="fas fa-heart"></i>
-                    </div>
-                    <span
-                      className={`text-[10px] font-black ${info.tier.color}`}
-                    >
-                      {info.level}
-                    </span>
-                  </div>
+                  <LevelBadge
+                    type="charisma"
+                    level={info.level}
+                    tier={info.tier}
+                    size="md"
+                    context="profile"
+                  />
                 );
               })()}
             </div>
@@ -1328,24 +1319,22 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 const info = getWealthLevelInfo(liveUserData?.wealthXP || 0);
                 return (
                   <div
-                    className={`p-4 rounded-[2rem] border ${info.tier.border} ${info.tier.bg} shadow-2xl relative overflow-hidden group transition-all duration-500`}
+                    className="p-4 rounded-[2rem] border border-violet-400/20 bg-violet-400/10 shadow-2xl relative overflow-hidden group transition-all duration-500"
                   >
                     <div className="flex flex-col gap-2 relative z-10">
                       <div className="flex justify-between items-center">
                         <span
-                          className={`text-[10px] font-extrabold uppercase tracking-tighter ${info.tier.color} drop-shadow-md`}
+                          className="text-[10px] font-extrabold uppercase tracking-tighter text-violet-400 drop-shadow-md"
                         >
                           {t("الثروة", "Wealth")}
                         </span>
-                        <span
-                          className={`text-xs font-black ${info.tier.color}`}
-                        >
+                        <span className="text-xs font-black text-violet-400">
                           Lvl {info.level}
                         </span>
                       </div>
                       <div className="w-full h-2 bg-black/40 rounded-full overflow-hidden border border-white/5 shadow-inner">
                         <div
-                          className={`h-full transition-all duration-1000 ease-out ${info.tier.bar} ${info.tier.glow} shadow-lg`}
+                          className="h-full transition-all duration-1000 ease-out bg-violet-400 shadow-violet-400/20 shadow-lg"
                           style={{ width: `${info.progress}%` }}
                         ></div>
                       </div>
@@ -1356,10 +1345,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                         </span>
                       </div>
                     </div>
-                    {/* Decorative Background Icon */}
-                    <i
-                      className={`fas fa-crown absolute -bottom-4 -left-4 text-6xl opacity-[0.07] text-white group-hover:scale-125 transition-transform duration-700 blur-[0.5px]`}
-                    ></i>
                   </div>
                 );
               })()}
@@ -1371,24 +1356,22 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 );
                 return (
                   <div
-                    className={`p-4 rounded-[2rem] border ${info.tier.border} ${info.tier.bg} shadow-2xl relative overflow-hidden group transition-all duration-500`}
+                    className="p-4 rounded-[2rem] border border-violet-400/20 bg-violet-400/10 shadow-2xl relative overflow-hidden group transition-all duration-500"
                   >
                     <div className="flex flex-col gap-2 relative z-10">
                       <div className="flex justify-between items-center">
                         <span
-                          className={`text-[10px] font-extrabold uppercase tracking-tighter ${info.tier.color} drop-shadow-md`}
+                          className="text-[10px] font-extrabold uppercase tracking-tighter text-violet-400 drop-shadow-md"
                         >
                           {t("الجاذبية", "Charisma")}
                         </span>
-                        <span
-                          className={`text-xs font-black ${info.tier.color}`}
-                        >
+                        <span className="text-xs font-black text-violet-400">
                           Lvl {info.level}
                         </span>
                       </div>
                       <div className="w-full h-2 bg-black/40 rounded-full overflow-hidden border border-white/5 shadow-inner">
                         <div
-                          className={`h-full transition-all duration-1000 ease-out ${info.tier.bar} ${info.tier.glow} shadow-lg`}
+                          className="h-full transition-all duration-1000 ease-out bg-violet-400 shadow-violet-400/20 shadow-lg"
                           style={{ width: `${info.progress}%` }}
                         ></div>
                       </div>
@@ -1399,10 +1382,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                         </span>
                       </div>
                     </div>
-                    {/* Decorative Background Icon */}
-                    <i
-                      className={`fas fa-heart absolute -bottom-4 -left-4 text-6xl opacity-[0.07] text-white group-hover:scale-125 transition-transform duration-700 blur-[0.5px]`}
-                    ></i>
                   </div>
                 );
               })()}
@@ -1477,41 +1456,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   )}
                 </div>
               )}
-              <i
-                className={`fas ${language === "ar" ? "fa-chevron-left" : "fa-chevron-right"} text-xs text-white/10`}
-              ></i>
-            </div>
-          </button>
-
-          {/* Magic Button (Placeholder Design) */}
-          <button
-            onClick={() => {
-              console.log("Magic button clicked");
-            }}
-            className="w-full flex justify-between items-center p-4 bg-gradient-to-r from-amber-500/5 via-violet-600/5 to-indigo-600/5 border border-amber-500/10 rounded-2xl active:scale-[0.98] transition-all group hover:from-amber-500/12 hover:via-violet-600/12 hover:to-indigo-600/12 shadow-lg"
-          >
-            <div className="flex items-center gap-4">
-              <div className="w-11 h-11 rounded-2xl bg-amber-500/5 flex items-center justify-center text-amber-400/80 border border-amber-500/10 relative">
-                <div className="relative w-6 h-6">
-                  {/* Three stars cluster */}
-                  <i className="fas fa-star text-sm absolute bottom-0 left-0 text-amber-400/90"></i>
-                  <i className="fas fa-star text-[10px] absolute top-0 right-0 text-amber-300/80"></i>
-                  <i className="fas fa-star text-[7px] absolute top-1.5 left-1 text-amber-200/60"></i>
-                </div>
-              </div>
-              <div className="flex flex-col items-start">
-                <span className="font-bold text-sm text-white tracking-wide">
-                  Magic
-                </span>
-                <span className="text-[10px] text-amber-300/40 font-black">
-                  {t("ميزة السحر قريباً", "Magical features coming soon")}
-                </span>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="bg-amber-500/10 text-amber-400/60 text-[8px] font-black px-2 py-1 rounded-lg uppercase tracking-tighter/50">
-                {t("قريباً", "Soon")}
-              </span>
               <i
                 className={`fas ${language === "ar" ? "fa-chevron-left" : "fa-chevron-right"} text-xs text-white/10`}
               ></i>

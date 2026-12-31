@@ -35,17 +35,17 @@ export const getWealthLevelInfo = (xp: number = 0) => getLevelInfo(xp, WEALTH_TH
 export const getCharismaLevelInfo = (xp: number = 0) => getLevelInfo(xp, CHARISMA_THRESHOLDS, 'charisma');
 
 const getLevelInfo = (xp: number = 0, thresholds: number[], type: 'wealth' | 'charisma') => {
-  let currentLevel = 0;
-  for (let i = 0; i < thresholds.length; i++) {
+  let currentLevel = 1;
+  for (let i = 0; i < thresholds.length - 1; i++) {
     if (xp >= thresholds[i]) {
-      currentLevel = i + 1;
+      currentLevel = i + 2;
     } else {
       break;
     }
   }
   
-  const currentXPThreshold = currentLevel === 0 ? 0 : thresholds[currentLevel - 1];
-  const nextXPThreshold = currentLevel >= 100 ? currentXPThreshold : thresholds[currentLevel];
+  const currentXPThreshold = currentLevel === 1 ? 0 : thresholds[currentLevel - 2];
+  const nextXPThreshold = currentLevel >= 100 ? currentXPThreshold : thresholds[currentLevel - 1];
   
   const xpInCurrentLevel = xp - currentXPThreshold;
   const xpRequiredForNext = nextXPThreshold - currentXPThreshold;

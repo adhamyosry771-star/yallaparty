@@ -4,10 +4,11 @@ import { auth, db } from '../firebase';
 import { 
   doc, updateDoc, collection, query, limit, deleteDoc, addDoc, 
   serverTimestamp, orderBy, onSnapshot, setDoc, deleteField,
-  collectionGroup, where, getDocs, getDoc, Timestamp, startAt, endAt
+  collectionGroup, where, getDocs, getDoc, Timestamp, startAt, endAt, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import CPAdmin from './CPAdmin';
 import { ChatBubbleFrame } from './ChatBubbleFrame';
+import { LevelIconsAdminTab } from './LevelIconsAdminTab';
 
 import { useLanguage } from '../LanguageContext';
 
@@ -40,7 +41,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
   const [globalTrophyItemBg, setGlobalTrophyItemBg] = useState('');
   const [globalTrophyTabActiveBg, setGlobalTrophyTabActiveBg] = useState('');
 
-  const [adminTab, setAdminTab] = useState<'users' | 'news' | 'banners' | 'secretClubBanners' | 'secretClubBg' | 'bgs' | 'rooms' | 'secretClubRooms' | 'trophyBg' | 'design' | 'messages' | 'store' | 'emojis' | 'gifts' | 'support' | 'cp' | 'fruits' | 'reports' | 'mainImages' | 'agencyDesign' | 'carnival' | 'roomFrames' | 'roomCenters' | 'wealthDesign' | 'charismaDesign' | 'topFramesDesign' | 'menuButtonsDesign' | 'luckyDesigns'>('users');
+  const [adminTab, setAdminTab] = useState<'users' | 'news' | 'banners' | 'secretClubBanners' | 'secretClubBg' | 'bgs' | 'rooms' | 'secretClubRooms' | 'trophyBg' | 'design' | 'messages' | 'store' | 'emojis' | 'gifts' | 'support' | 'cp' | 'fruits' | 'reports' | 'mainImages' | 'agencyDesign' | 'carnival' | 'roomFrames' | 'roomCenters' | 'wealthDesign' | 'charismaDesign' | 'topFramesDesign' | 'menuButtonsDesign' | 'luckyDesigns' | 'wealthLevelIcons' | 'charismaLevelIcons' | 'system'>('users');
+  const [confirmResetLevels, setConfirmResetLevels] = useState(false);
+  const [isResettingLevels, setIsResettingLevels] = useState(false);
+  const [resetLevelsProgress, setResetLevelsProgress] = useState<{ done: number; total: number } | null>(null);
+  const [resetLevelsMessage, setResetLevelsMessage] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   
   // Lucky Designs (تصاميم المحظوظه)
   const [luckyComboIcon, setLuckyComboIcon] = useState('');
@@ -1713,6 +1718,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
               {id: 'menuButtonsDesign', label: t('تصميم أزرار القوائم', 'Menu Buttons Design')},
               {id: 'topFramesDesign', label: t('إطارات التوبات', 'Top Frames')},
               {id: 'luckyDesigns', label: t('تصاميم المحظوظه', 'Lucky Designs')},
+              {id: 'wealthLevelIcons', label: t('مستوى الثروة', 'Wealth Level')},
+              {id: 'charismaLevelIcons', label: t('مستوى الجاذبية', 'Charisma Level')},
+              {id: 'system', label: t('النظام', 'System')},
               {id: 'messages', label: t('الرسائل', 'Messages')}
             ].map((tab) => (
               <button key={tab.id} onClick={() => setAdminTab(tab.id as any)} className={`flex-shrink-0 px-4 py-2 text-[10px] font-black rounded-xl transition-all uppercase relative ${adminTab === tab.id ? 'bg-purple-600 text-white shadow-lg' : 'bg-white/5 text-purple-300/60'}`}>
@@ -2778,10 +2786,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
                         currentPassword: u.secretClubPassword || ''
                       });
                     }} 
-                    className={`col-span-2 w-full ${u.hasSecretClub ? 'bg-amber-500/25 text-amber-300' : 'bg-amber-500/10 text-amber-400/80'} text-[10px] py-2 px-3 rounded-xl font-black transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap`}
+                    className={`${u.hasSecretClub ? 'bg-amber-500/25 text-amber-300' : 'bg-amber-500/10 text-amber-400/80'} text-[10px] py-2 px-2 rounded-xl border border-amber-500/30 font-black transition-colors flex items-center justify-center gap-1 whitespace-nowrap truncate`}
                   >
-                    <i className="fas fa-user-secret text-[10px] shrink-0"></i>
-                    <span>{u.hasSecretClub ? 'سحب / تعديل النادي السري' : 'منح النادي السري'}</span>
+                    <i className="fas fa-user-secret text-[9px] shrink-0"></i>
+                    <span className="truncate">{u.hasSecretClub ? 'تعديل النادي السري' : 'النادي السري'}</span>
                   </button>
                 </div>
               </div>
@@ -6616,6 +6624,162 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ isOpen, onClose, isOffic
               >
                 {t('حفظ تصاميم المحظوظة', 'Save Lucky Designs')}
               </button>
+            </div>
+          </div>
+        )}
+
+        {adminTab === 'wealthLevelIcons' && (
+          <LevelIconsAdminTab type="wealth" />
+        )}
+
+        {adminTab === 'charismaLevelIcons' && (
+          <LevelIconsAdminTab type="charisma" />
+        )}
+
+        {adminTab === 'system' && (
+          <div className="space-y-4 animate-in fade-in pb-10">
+            <div className="bg-[#180e2d]/70 backdrop-blur-md p-5 rounded-[1.75rem] border border-white/10 shadow-2xl space-y-5">
+              <div className="flex items-center gap-3 border-b border-white/10 pb-3">
+                <div className="w-10 h-10 rounded-2xl bg-purple-500/15 border border-purple-400/30 flex items-center justify-center text-purple-300 shrink-0">
+                  <i className="fas fa-cog text-base"></i>
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-sm font-black text-white">{t('النظام', 'System')}</h2>
+                  <p className="text-[10px] font-bold text-white/45">
+                    {t('إدارة الإعدادات العامة لنظام التطبيق', 'Manage global application system actions')}
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-black/30 border border-red-500/25 rounded-2xl p-4 space-y-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-red-500/15 border border-red-400/30 flex items-center justify-center text-red-300 shrink-0">
+                    <i className="fas fa-rotate-left text-xs"></i>
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <h3 className="text-xs font-black text-white">
+                      {t('تصفير الليفل لجميع المستخدمين', 'Reset All Users Levels')}
+                    </h3>
+                    <p className="text-[10px] font-bold text-white/50 leading-relaxed">
+                      {t(
+                        'سيتم إعادة تعيين جميع المستخدمين إلى ليفل 1 في الثروة وليفل 1 في الجاذبية (مع تصفير نقاط الخبرة).',
+                        'All users will be reset to Level 1 in Wealth and Level 1 in Charisma (XP reset to 0).'
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                {!confirmResetLevels ? (
+                  <button
+                    type="button"
+                    disabled={isResettingLevels}
+                    onClick={() => {
+                      setResetLevelsMessage(null);
+                      setConfirmResetLevels(true);
+                    }}
+                    className="w-full py-3 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 text-white text-xs font-black shadow-lg active:scale-[0.98] transition-all border border-red-400/30 flex items-center justify-center gap-2 disabled:opacity-50"
+                  >
+                    <i className="fas fa-rotate-left text-[11px]"></i>
+                    <span>{t('تصفير الليفل لجميع المستخدمين', 'Reset All Users Levels')}</span>
+                  </button>
+                ) : (
+                  <div className="bg-red-500/10 border border-red-400/30 rounded-xl p-3 space-y-3">
+                    <p className="text-[11px] font-black text-red-200 text-center">
+                      {t(
+                        'هل أنت متأكد من تصفير ليفل جميع المستخدمين إلى ليفل 1؟ لا يمكن التراجع عن هذه العملية.',
+                        'Are you sure you want to reset every user to Level 1? This action cannot be undone.'
+                      )}
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={isResettingLevels}
+                        onClick={async () => {
+                          setIsResettingLevels(true);
+                          setResetLevelsMessage(null);
+                          setResetLevelsProgress(null);
+                          try {
+                            const usersSnap = await getDocs(collection(db, 'users'));
+                            const docs = usersSnap.docs;
+                            const total = docs.length;
+                            let done = 0;
+                            setResetLevelsProgress({ done, total });
+
+                            const CHUNK_SIZE = 400;
+                            for (let i = 0; i < docs.length; i += CHUNK_SIZE) {
+                              const chunk = docs.slice(i, i + CHUNK_SIZE);
+                              const batch = writeBatch(db);
+                              chunk.forEach((userDoc) => {
+                                batch.update(userDoc.ref, {
+                                  wealthXP: 0,
+                                  charismaXP: 0,
+                                  wealthLevel: 1,
+                                  charismaLevel: 1
+                                });
+                              });
+                              await batch.commit();
+                              done += chunk.length;
+                              setResetLevelsProgress({ done, total });
+                            }
+
+                            setResetLevelsMessage({
+                              kind: 'success',
+                              text: t(
+                                `تم تصفير ليفل جميع المستخدمين (${total} مستخدم) إلى ليفل 1 في الثروة والجاذبية بنجاح`,
+                                `Reset ${total} users to Level 1 in Wealth and Charisma successfully`
+                              )
+                            });
+                            setConfirmResetLevels(false);
+                          } catch (err) {
+                            console.error('Error resetting all user levels:', err);
+                            setResetLevelsMessage({
+                              kind: 'error',
+                              text: t('حدث خطأ أثناء تصفير المستويات، حاول مرة أخرى', 'Failed to reset levels. Please try again.')
+                            });
+                          } finally {
+                            setIsResettingLevels(false);
+                          }
+                        }}
+                        className="py-2.5 rounded-xl bg-red-600 text-white text-[11px] font-black active:scale-95 transition-all flex items-center justify-center gap-1.5 disabled:opacity-50"
+                      >
+                        {isResettingLevels ? (
+                          <>
+                            <i className="fas fa-spinner fa-spin text-[10px]"></i>
+                            <span>
+                              {resetLevelsProgress
+                                ? `${resetLevelsProgress.done}/${resetLevelsProgress.total}`
+                                : t('جاري التصفير...', 'Resetting...')}
+                            </span>
+                          </>
+                        ) : (
+                          t('تأكيد التصفير', 'Confirm Reset')
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isResettingLevels}
+                        onClick={() => setConfirmResetLevels(false)}
+                        className="py-2.5 rounded-xl bg-white/10 text-white/80 text-[11px] font-black active:scale-95 transition-all border border-white/10 disabled:opacity-50"
+                      >
+                        {t('إلغاء', 'Cancel')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {resetLevelsMessage && (
+                  <div
+                    className={`px-3 py-2.5 rounded-xl text-[11px] font-black text-center border ${
+                      resetLevelsMessage.kind === 'success'
+                        ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-200'
+                        : 'bg-red-500/15 border-red-400/30 text-red-200'
+                    }`}
+                  >
+                    <i className={`fas ${resetLevelsMessage.kind === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle'} ml-1.5`}></i>
+                    {resetLevelsMessage.text}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}

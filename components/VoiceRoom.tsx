@@ -11,6 +11,7 @@ import { AviatorGame } from './AviatorGame';
 import { Lucky77Game } from './Lucky77Game';
 import { RouletteGame } from './RouletteGame';
 import { getWealthLevelInfo, getCharismaLevelInfo } from '../utils';
+import { LevelBadge, useLevelIconStyle } from './LevelBadge';
 import { FlagIcon } from './ProfilePage';
 import { ChatBubbleFrame } from './ChatBubbleFrame';
 import { doc, onSnapshot, updateDoc, getDocs, collection, query, where, orderBy, limit, addDoc, serverTimestamp, Timestamp, increment, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
@@ -180,6 +181,7 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
   messages, setMessages, isMinimized = false
 }) => {
   const { language, t } = useLanguage();
+  const levelIconStyle = useLevelIconStyle();
   const user = auth.currentUser;
   const userRef = useRef(user);
   useEffect(() => {
@@ -202,6 +204,12 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
   const [isRoomMuted, setIsRoomMuted] = useState(false); 
   const [showJoinMessage, setShowJoinMessage] = useState(false);
   const [showJoinVideo, setShowJoinVideo] = useState(false);
+  const [activeEntryEffect, setActiveEntryEffect] = useState<{ url: string; id: string; userName?: string } | null>(null);
+  const activeEntryEffectRef = useRef<{ url: string; id: string; userName?: string } | null>(null);
+  activeEntryEffectRef.current = activeEntryEffect;
+  const entryQueueRef = useRef<{ url: string; id: string; userName?: string }[]>([]);
+  const playedEntryIdsRef = useRef<Set<string>>(new Set());
+  const entryImageTimerRef = useRef<number | null>(null);
   const [joinNotifications, setJoinNotifications] = useState<{ id: string, name: string }[]>([]);
   
   // Bar Wealth & Room Info Modals States
@@ -1418,6 +1426,26 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
             setTimeout(() => {
               setJoinNotifications(prev => prev.filter(item => item.id !== id));
             }, 3000);
+
+            // Play joining user's entry effect for everyone else in the room
+            if (
+              docData.userId !== user?.uid &&
+              typeof docData.entryUrl === 'string' &&
+              docData.entryUrl.trim() &&
+              isEffectsEnabledRef.current &&
+              !playedEntryIdsRef.current.has(id)
+            ) {
+              playedEntryIdsRef.current.add(id);
+              const nextEntry = { url: docData.entryUrl.trim(), id, userName: name };
+              if (!activeEntryEffectRef.current) {
+                activeEntryEffectRef.current = nextEntry;
+                setActiveEntryEffect(nextEntry);
+                setIsEntryMinimized(false);
+                setShowJoinVideo(true);
+              } else {
+                entryQueueRef.current.push(nextEntry);
+              }
+            }
           }
 
           // Play Lucky Win sound effect for ALL users in the room on every new lucky win
@@ -1478,17 +1506,66 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
     localStorage.setItem('effects_enabled', isEffectsEnabled.toString());
   }, [isEffectsEnabled]);
 
+  const playNextEntryOrClose = () => {
+    if (entryImageTimerRef.current) {
+      window.clearTimeout(entryImageTimerRef.current);
+      entryImageTimerRef.current = null;
+    }
+    const next = entryQueueRef.current.shift();
+    if (next) {
+      activeEntryEffectRef.current = next;
+      setActiveEntryEffect(next);
+      setIsEntryMinimized(false);
+      setShowJoinVideo(true);
+    } else {
+      activeEntryEffectRef.current = null;
+      setActiveEntryEffect(null);
+      setShowJoinVideo(false);
+    }
+  };
+
   useEffect(() => {
     setShowJoinMessage(true);
-    if (currentUserData?.currentEntry && isEffectsEnabled) {
-      setShowJoinVideo(true);
-      setIsEntryMinimized(false); 
+    const ownEntryUrl = typeof currentUserData?.currentEntry === 'string' ? currentUserData.currentEntry.trim() : '';
+    if (ownEntryUrl && isEffectsEnabled) {
+      const ownEntryId = `self-${ownEntryUrl}`;
+      if (!playedEntryIdsRef.current.has(ownEntryId)) {
+        playedEntryIdsRef.current.add(ownEntryId);
+        const ownEntry = {
+          url: ownEntryUrl,
+          id: ownEntryId,
+          userName: currentUserData?.displayName || user?.displayName || ''
+        };
+        if (!activeEntryEffectRef.current) {
+          activeEntryEffectRef.current = ownEntry;
+          setActiveEntryEffect(ownEntry);
+          setIsEntryMinimized(false);
+          setShowJoinVideo(true);
+        } else {
+          entryQueueRef.current.push(ownEntry);
+        }
+      }
     }
     const msgTimer = setTimeout(() => {
       setShowJoinMessage(false);
     }, 4000);
     return () => clearTimeout(msgTimer);
-  }, [currentUserData?.currentEntry]); 
+  }, [currentUserData?.currentEntry]);
+
+  useEffect(() => {
+    if (!showJoinVideo || !activeEntryEffect?.url) return;
+    if (isVideoUrl(activeEntryEffect.url)) return;
+    if (entryImageTimerRef.current) window.clearTimeout(entryImageTimerRef.current);
+    entryImageTimerRef.current = window.setTimeout(() => {
+      playNextEntryOrClose();
+    }, 5000);
+    return () => {
+      if (entryImageTimerRef.current) {
+        window.clearTimeout(entryImageTimerRef.current);
+        entryImageTimerRef.current = null;
+      }
+    };
+  }, [showJoinVideo, activeEntryEffect?.id]);
 
   const renderMessageText = (msgText: string) => {
     if (!msgText) return null;
@@ -1784,6 +1861,7 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
             type: 'join',
             userAvatar: currentUserData?.photoURL || user?.photoURL || '',
             isVerified: !!currentUserData?.isVerified,
+            entryUrl: currentUserData?.currentEntry || null,
             createdAt: serverTimestamp()
           });
         } catch (err) {
@@ -2895,15 +2973,45 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
         </div>
       )}
 
-      {showJoinVideo && currentUserData?.currentEntry && (
+      {showJoinVideo && activeEntryEffect?.url && (
         <div 
+          key={activeEntryEffect.id}
           className={`fixed z-[9999] transition-transform duration-300 ease-out shadow-2xl overflow-hidden cursor-pointer touch-none ${isEntryMinimized ? 'w-[120px] h-[200px] rounded-3xl border border-white/20 bg-black/40' : 'inset-0 bg-black'}`} 
           style={isEntryMinimized ? { transform: `translate(${entryPos.x}px, ${entryPos.y}px)`, top: 0, left: 0 } : {}} 
           onMouseDown={handleEntryPointerDown} 
           onTouchStart={handleEntryPointerDown} 
           onClick={toggleEntryMode}
         >
-          <video src={currentUserData.currentEntry} autoPlay playsInline onEnded={() => setShowJoinVideo(false)} className="w-full h-full object-cover pointer-events-none" />
+          {isVideoUrl(activeEntryEffect.url) ? (
+            <video
+              key={activeEntryEffect.id}
+              src={activeEntryEffect.url}
+              autoPlay
+              playsInline
+              ref={(el) => {
+                if (el) {
+                  const p = el.play();
+                  if (p && typeof p.catch === 'function') {
+                    p.catch(() => {
+                      el.muted = true;
+                      el.play().catch(() => {});
+                    });
+                  }
+                }
+              }}
+              onEnded={playNextEntryOrClose}
+              onError={playNextEntryOrClose}
+              className="w-full h-full object-cover pointer-events-none"
+            />
+          ) : (
+            <img
+              key={activeEntryEffect.id}
+              src={activeEntryEffect.url}
+              alt=""
+              onError={playNextEntryOrClose}
+              className="w-full h-full object-contain pointer-events-none"
+            />
+          )}
           {isEntryMinimized && (
             <div className="absolute top-2 right-2"><div className="w-6 h-6 bg-black/50 rounded-full flex items-center justify-center text-[10px] text-white backdrop-blur-sm border border-white/10"><i className="fas fa-expand"></i></div></div>
           )}
@@ -4148,17 +4256,21 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
                 </div>
 
                 {/* Compact Level Badges */}
-                <div className="flex gap-2 animate-in slide-in-from-top duration-500">
+                <div
+                  className="flex items-center animate-in slide-in-from-top duration-500"
+                  style={{ gap: `${levelIconStyle.mdGap}px` }}
+                >
                   {/* Wealth Badge */}
                   {(() => {
                     const info = getWealthLevelInfo(profileUserData?.wealthXP || 0);
                     return (
-                      <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full border ${info.tier.border} ${info.tier.bg} backdrop-blur-md shadow-lg`}>
-                        <div className={`w-4 h-4 rounded-full ${info.tier.bar} flex items-center justify-center text-[8px] text-white`}>
-                          <i className="fas fa-crown"></i>
-                        </div>
-                        <span className={`text-[10px] font-black ${info.tier.color}`}>{info.level}</span>
-                      </div>
+                      <LevelBadge
+                        type="wealth"
+                        level={info.level}
+                        tier={info.tier}
+                        size="md"
+                        context="room"
+                      />
                     );
                   })()}
 
@@ -4166,12 +4278,13 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
                   {(() => {
                     const info = getCharismaLevelInfo(profileUserData?.charismaXP || 0);
                     return (
-                      <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full border ${info.tier.border} ${info.tier.bg} backdrop-blur-md shadow-lg`}>
-                        <div className={`w-4 h-4 rounded-full ${info.tier.bar} flex items-center justify-center text-[8px] text-white`}>
-                          <i className="fas fa-heart"></i>
-                        </div>
-                        <span className={`text-[10px] font-black ${info.tier.color}`}>{info.level}</span>
-                      </div>
+                      <LevelBadge
+                        type="charisma"
+                        level={info.level}
+                        tier={info.tier}
+                        size="md"
+                        context="room"
+                      />
                     );
                   })()}
                 </div>
@@ -4335,7 +4448,7 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
       {showGifts && (
         <>
           <div className="fixed inset-0 z-[700] bg-black/10 animate-in fade-in" onClick={() => setShowGifts(false)}></div>
-          <div className="fixed bottom-0 left-0 right-0 max-md bg-black/70 border-t border-white/10 animate-slide-up h-[400px] flex flex-col overflow-hidden rounded-t-[1.5rem] shadow-2xl mx-auto z-[710]">
+          <div className="fixed bottom-0 left-0 right-0 max-md bg-black/70 border-t border-white/10 animate-slide-up h-[428px] flex flex-col overflow-hidden rounded-t-[1.5rem] shadow-2xl mx-auto z-[710]">
             <div className="px-5 pt-4 flex items-center justify-between relative">
               <div className="flex items-center gap-2 flex-wrap overflow-visible">
                 {(() => {
@@ -4394,7 +4507,38 @@ export const VoiceRoom: React.FC<VoiceRoomProps> = ({
                 )}
               </div>
             </div>
-            <div className="px-4 mt-3 pb-2">
+            {(() => {
+              const info = getWealthLevelInfo(currentUserData?.wealthXP || 0);
+              const nextLevel = Math.min(100, info.level + 1);
+              return (
+                <div className="px-4 pt-2.5">
+                  <div className="flex items-start gap-2">
+                    <span
+                      dir="ltr"
+                      className="text-[10px] font-black text-white leading-none shrink-0 -mt-[3px]"
+                    >
+                      Lv.{info.level}
+                    </span>
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <div className="w-full h-[3px] bg-white/10 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-violet-400 rounded-full transition-all duration-500"
+                          style={{ width: `${info.progress}%` }}
+                        ></div>
+                      </div>
+                      <p className="text-[8px] font-semibold text-white/60 leading-tight">
+                        {info.level >= 100
+                          ? t('لقد وصلت إلى الحد الأقصى Lv.100', 'You reached the maximum level Lv.100')
+                          : language === 'ar'
+                            ? `ما زلت بحاجة إلى نقطة خبرة ${info.xpRemaining.toLocaleString('en-US')} للترقية إلى Lv.${nextLevel}`
+                            : `Still need ${info.xpRemaining.toLocaleString('en-US')} XP to upgrade to Lv.${nextLevel}`}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+            <div className="px-4 mt-2 pb-2">
               <div className="flex items-center justify-between w-full px-1 border-b border-white/10 overflow-x-auto scrollbar-hide gap-1">
                 {['normal', 'lucky', 'cp', 'famous', 'country', 'vip', 'birthday'].map((tab) => (
                    <button key={tab} onClick={() => setGiftTab(tab as GiftTab)} className={`relative flex-1 min-w-fit px-2 flex flex-col items-center text-[10px] font-black pb-1.5 whitespace-nowrap ${giftTab === tab ? 'text-purple-400' : 'text-white/40'}`}>

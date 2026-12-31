@@ -66,8 +66,17 @@ export const StoreModal: React.FC<StoreModalProps> = ({
   const [isPurchasing, setIsPurchasing] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
+  const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const [actionToast, setActionToast] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   
   const [previewEntryVideo, setPreviewEntryVideo] = useState<string | null>(null);
+
+  const showToast = (kind: 'success' | 'error', text: string) => {
+    setActionToast({ kind, text });
+    window.setTimeout(() => {
+      setActionToast((prev) => (prev?.text === text ? null : prev));
+    }, 2400);
+  };
 
   const isVideoUrl = (url: string) => {
     return url.match(/\.(mp4|webm|ogg|mov)$/) !== null || url.includes('video');
@@ -151,16 +160,16 @@ export const StoreModal: React.FC<StoreModalProps> = ({
            const expDate = parseExpiryDate(itemData.expiresAt);
            if (expDate && expDate.getTime() <= now.getTime()) {
              expiredDocIds.push(docSnap.id);
-             if (itemData.videoUrl && itemData.videoUrl === currentEntry) {
+             if (currentEntry && itemData.type === 'entry' && (itemData.videoUrl === currentEntry || itemData.imageUrl === currentEntry)) {
                shouldResetEntry = true;
              }
-             if (itemData.imageUrl && itemData.imageUrl === currentFrame) {
+             if (currentFrame && itemData.imageUrl && itemData.imageUrl === currentFrame) {
                shouldResetFrame = true;
              }
-             if (itemData.type === 'profileCard' && (itemData.imageUrl === currentProfileCard || itemData.videoUrl === currentProfileCard)) {
+             if (currentProfileCard && itemData.type === 'profileCard' && (itemData.imageUrl === currentProfileCard || itemData.videoUrl === currentProfileCard)) {
                shouldResetProfileCard = true;
              }
-             if (itemData.type === 'chatBubble' && itemData.imageUrl === currentChatBubble) {
+             if (currentChatBubble && itemData.type === 'chatBubble' && itemData.imageUrl === currentChatBubble) {
                shouldResetChatBubble = true;
              }
            } else {
@@ -283,13 +292,38 @@ export const StoreModal: React.FC<StoreModalProps> = ({
   };
 
   const handleWearItem = async (item: any) => {
-    if(!user) return;
+    if (!user || !item || actionLoadingId) return;
+    setActionLoadingId(item.id);
     try {
       const updates: any = {};
-      if (item.type === 'frame') updates.currentFrame = item.imageUrl;
-      if (item.type === 'entry') updates.currentEntry = item.videoUrl;
-      if (item.type === 'profileCard') updates.currentProfileCard = item.imageUrl || item.videoUrl;
+      if (item.type === 'frame') {
+        if (!item.imageUrl) {
+          showToast('error', t('رابط الإطار غير متوفر.', 'Frame URL is missing.'));
+          return;
+        }
+        updates.currentFrame = item.imageUrl;
+      }
+      if (item.type === 'entry') {
+        const entryUrl = item.videoUrl || item.imageUrl;
+        if (!entryUrl) {
+          showToast('error', t('رابط الدخولية غير متوفر.', 'Entry URL is missing.'));
+          return;
+        }
+        updates.currentEntry = entryUrl;
+      }
+      if (item.type === 'profileCard') {
+        const cardUrl = item.imageUrl || item.videoUrl;
+        if (!cardUrl) {
+          showToast('error', t('رابط بطاقة الملف غير متوفر.', 'Profile card URL is missing.'));
+          return;
+        }
+        updates.currentProfileCard = cardUrl;
+      }
       if (item.type === 'chatBubble') {
+        if (!item.imageUrl) {
+          showToast('error', t('رابط فقاعة الدردشة غير متوفر.', 'Chat bubble URL is missing.'));
+          return;
+        }
         updates.currentChatBubble = item.imageUrl;
         updates.currentChatBubbleConfig = item.bubbleConfig || { imageUrl: item.imageUrl };
       }
@@ -301,14 +335,18 @@ export const StoreModal: React.FC<StoreModalProps> = ({
       if (Object.keys(updates).length > 0) {
         await updateDoc(doc(db, "users", user.uid), updates);
       }
-      alert(t("تم الارتداء بنجاح", "Successfully equipped"));
-    } catch(e) { 
-      alert(t("فشل الارتداء.", "Failed to equip."));
+      showToast('success', t("تم الارتداء بنجاح", "Successfully equipped"));
+    } catch (e) {
+      console.error("Failed to equip item:", e);
+      showToast('error', t("فشل الارتداء، حاول مرة أخرى.", "Failed to equip. Please try again."));
+    } finally {
+      setActionLoadingId(null);
     }
   };
 
   const handleRemoveItem = async (type: 'frame' | 'entry' | 'background' | 'profileCard' | 'chatBubble', inventoryId?: string) => {
-    if(!user) return;
+    if (!user || actionLoadingId) return;
+    setActionLoadingId(inventoryId || type);
     try {
       const updates: any = {};
       if (type === 'frame') updates.currentFrame = null;
@@ -326,8 +364,13 @@ export const StoreModal: React.FC<StoreModalProps> = ({
       if (Object.keys(updates).length > 0) {
         await updateDoc(doc(db, "users", user.uid), updates);
       }
-      alert(t("تم الخلع بنجاح", "Successfully unequipped"));
-    } catch(e) { console.error(e); }
+      showToast('success', t("تم الخلع بنجاح", "Successfully unequipped"));
+    } catch (e) {
+      console.error("Failed to unequip item:", e);
+      showToast('error', t("فشل الخلع، حاول مرة أخرى.", "Failed to unequip. Please try again."));
+    } finally {
+      setActionLoadingId(null);
+    }
   };
 
   const handleDeleteItem = async (item: any) => {
@@ -342,16 +385,16 @@ export const StoreModal: React.FC<StoreModalProps> = ({
       await deleteDoc(doc(db, "users", user.uid, "inventory", item.id));
 
       const updates: any = {};
-      if (item.type === 'entry' && (currentEntry === item.videoUrl || currentEntry === item.imageUrl)) {
+      if (item.type === 'entry' && currentEntry && (currentEntry === item.videoUrl || currentEntry === item.imageUrl)) {
         updates.currentEntry = null;
       }
-      if (item.type === 'frame' && currentFrame === item.imageUrl) {
+      if (item.type === 'frame' && currentFrame && item.imageUrl && currentFrame === item.imageUrl) {
         updates.currentFrame = null;
       }
-      if (item.type === 'profileCard' && (currentProfileCard === item.imageUrl || currentProfileCard === item.videoUrl)) {
+      if (item.type === 'profileCard' && currentProfileCard && (currentProfileCard === item.imageUrl || currentProfileCard === item.videoUrl)) {
         updates.currentProfileCard = null;
       }
-      if (item.type === 'chatBubble' && currentChatBubble === item.imageUrl) {
+      if (item.type === 'chatBubble' && currentChatBubble && item.imageUrl && currentChatBubble === item.imageUrl) {
         updates.currentChatBubble = null;
         updates.currentChatBubbleConfig = null;
       }
@@ -450,11 +493,11 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                     <div className="grid grid-cols-2 gap-4 pb-10">
                       {filteredBagItems.map((item) => {
                          const isWorn = 
-                           item.type === 'frame' ? currentFrame === item.imageUrl : 
-                           item.type === 'entry' ? (currentEntry === item.videoUrl || currentEntry === item.imageUrl) : 
-                           item.type === 'profileCard' ? (currentProfileCard === item.imageUrl || currentProfileCard === item.videoUrl) :
-                           item.type === 'chatBubble' ? (currentChatBubble === item.imageUrl) :
-                           item.isEquipped;
+                           item.type === 'frame' ? Boolean(currentFrame && item.imageUrl && currentFrame === item.imageUrl) : 
+                           item.type === 'entry' ? Boolean(currentEntry && (currentEntry === item.videoUrl || currentEntry === item.imageUrl)) : 
+                           item.type === 'profileCard' ? Boolean(currentProfileCard && (currentProfileCard === item.imageUrl || currentProfileCard === item.videoUrl)) :
+                           item.type === 'chatBubble' ? Boolean(currentChatBubble && item.imageUrl && currentChatBubble === item.imageUrl) :
+                           Boolean(item.isEquipped);
                          const remainingDays = getRemainingDays(item.expiresAt);
                          const isExpired = remainingDays === 0;
                          
@@ -490,8 +533,8 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                               ) : (
                                 <img src={item.type === 'entry' ? (item.previewImage || "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%232e1a4a'/><path d='M30 40l40 10-40 10z' fill='%23ffffff' fill-opacity='0.4'/></svg>") : item.imageUrl} className="w-full h-full object-cover" alt="media" />
                               )}
-                              {item.type === 'entry' && (
-                                <button onClick={() => setPreviewEntryVideo(item.videoUrl)} className="absolute inset-0 bg-black/30 flex items-center justify-center group/item">
+                              {item.type === 'entry' && (item.videoUrl || item.imageUrl) && (
+                                <button onClick={() => setPreviewEntryVideo(item.videoUrl || item.imageUrl)} className="absolute inset-0 bg-black/30 flex items-center justify-center group/item">
                                    <i className="fas fa-play text-white opacity-40 text-2xl transition-transform group-hover/item:scale-125"></i>
                                 </button>
                               )}
@@ -520,10 +563,15 @@ export const StoreModal: React.FC<StoreModalProps> = ({
                                 </button>
                               ) : (
                                 <button 
+                                  disabled={actionLoadingId === item.id}
                                   onClick={() => isWorn ? handleRemoveItem(item.type, item.id) : handleWearItem(item)}
-                                  className={`w-full py-2.5 rounded-xl text-[10px] font-black active:scale-95 transition-all border backdrop-blur-md ${isWorn ? 'bg-red-500/15 text-red-400 border-red-500/25 shadow-sm' : 'bg-purple-600/15 text-purple-300 border-purple-500/25 shadow-sm'}`}
+                                  className={`w-full py-2.5 rounded-xl text-[10px] font-black active:scale-95 transition-all border backdrop-blur-md disabled:opacity-60 flex items-center justify-center gap-1.5 ${isWorn ? 'bg-red-500/15 text-red-400 border-red-500/25 shadow-sm' : 'bg-purple-600/15 text-purple-300 border-purple-500/25 shadow-sm'}`}
                                 >
-                                  {isWorn ? t('خلع', 'Unequip') : t('ارتداء', 'Equip')}
+                                  {actionLoadingId === item.id ? (
+                                    <i className="fas fa-spinner fa-spin text-[10px]"></i>
+                                  ) : (
+                                    isWorn ? t('خلع', 'Unequip') : t('ارتداء', 'Equip')
+                                  )}
                                 </button>
                               )}
                             </div>
@@ -836,6 +884,19 @@ export const StoreModal: React.FC<StoreModalProps> = ({
         </div>
       )}
       
+      {actionToast && (
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[800] px-4 py-2.5 rounded-2xl border backdrop-blur-xl shadow-2xl text-[11px] font-black flex items-center gap-2 whitespace-nowrap animate-in fade-in slide-in-from-bottom duration-200 pointer-events-none"
+          style={{
+            backgroundColor: actionToast.kind === 'success' ? 'rgba(16, 185, 129, 0.22)' : 'rgba(239, 68, 68, 0.22)',
+            borderColor: actionToast.kind === 'success' ? 'rgba(52, 211, 153, 0.4)' : 'rgba(248, 113, 113, 0.4)',
+            color: actionToast.kind === 'success' ? '#a7f3d0' : '#fecaca',
+          }}
+        >
+          <i className={`fas ${actionToast.kind === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle'}`}></i>
+          <span>{actionToast.text}</span>
+        </div>
+      )}
+
       <style>{`
         @keyframes frame-slow {
           0%, 100% { transform: scale(1.1) rotate(0deg); }

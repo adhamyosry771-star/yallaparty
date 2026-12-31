@@ -3,6 +3,7 @@ import { useLanguage } from '../LanguageContext';
 import { db } from '../firebase';
 import { collection, query, limit, onSnapshot, orderBy } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getWealthLevelInfo, getCharismaLevelInfo } from '../utils';
+import { LevelBadge, useLevelIconStyle } from './LevelBadge';
 import { FlagIcon } from './ProfilePage';
 
 interface WealthLeaderboardPageProps {
@@ -30,6 +31,7 @@ export const WealthLeaderboardPage: React.FC<WealthLeaderboardPageProps> = ({
   const [activeTab, setActiveTab] = useState<'daily' | 'weekly' | 'monthly'>('daily');
   const [topUsers, setTopUsers] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const levelIconStyle = useLevelIconStyle();
 
   useEffect(() => {
     setIsLoading(true);
@@ -530,20 +532,22 @@ export const WealthLeaderboardPage: React.FC<WealthLeaderboardPageProps> = ({
                             </div>
 
                             {/* Badges without flag */}
-                            <div className="flex items-center gap-1 bg-transparent">
+                            <div
+                              className="flex items-center bg-transparent"
+                              style={{ gap: `${levelIconStyle.smGap}px` }}
+                            >
                               {/* Wealth Badge */}
                               {(() => {
                                 const info = getWealthLevelInfo(user.wealthXP || 0);
                                 return (
-                                  <div 
-                                    className={`flex items-center gap-1 px-1 py-0.5 rounded-full border ${info.tier.border} ${info.tier.bg} backdrop-blur-sm shadow-sm`}
+                                  <LevelBadge
+                                    type="wealth"
+                                    level={info.level}
+                                    tier={info.tier}
+                                    size="sm"
+                                    context="leaderboard"
                                     title={`Wealth Level ${info.level}`}
-                                  >
-                                    <div className={`w-3 h-3 rounded-full ${info.tier.bar} flex items-center justify-center text-[6px] text-white`}>
-                                      <i className="fas fa-crown"></i>
-                                    </div>
-                                    <span className={`text-[7px] font-black ${info.tier.color}`}>{info.level}</span>
-                                  </div>
+                                  />
                                 );
                               })()}
 
@@ -551,15 +555,14 @@ export const WealthLeaderboardPage: React.FC<WealthLeaderboardPageProps> = ({
                               {(() => {
                                 const info = getCharismaLevelInfo(user.charismaXP || 0);
                                 return (
-                                  <div 
-                                    className={`flex items-center gap-1 px-1 py-0.5 rounded-full border ${info.tier.border} ${info.tier.bg} backdrop-blur-sm shadow-sm`}
+                                  <LevelBadge
+                                    type="charisma"
+                                    level={info.level}
+                                    tier={info.tier}
+                                    size="sm"
+                                    context="leaderboard"
                                     title={`Charisma Level ${info.level}`}
-                                  >
-                                    <div className={`w-3 h-3 rounded-full ${info.tier.bar} flex items-center justify-center text-[6px] text-white`}>
-                                      <i className="fas fa-heart"></i>
-                                    </div>
-                                    <span className={`text-[7px] font-black ${info.tier.color}`}>{info.level}</span>
-                                  </div>
+                                  />
                                 );
                               })()}
                             </div>

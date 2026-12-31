@@ -447,14 +447,14 @@ const App: React.FC = () => {
 
           try {
             const updates: any = {};
-            if (item.type === 'frame' && userData?.currentFrame === item.imageUrl) updates.currentFrame = null;
-            if (item.type === 'entry' && (userData?.currentEntry === item.videoUrl || userData?.currentEntry === item.imageUrl || userData?.currentEntry === item.previewImage)) {
+            if (item.type === 'frame' && userData?.currentFrame && userData.currentFrame === item.imageUrl) updates.currentFrame = null;
+            if (item.type === 'entry' && userData?.currentEntry && (userData.currentEntry === item.videoUrl || userData.currentEntry === item.imageUrl || userData.currentEntry === item.previewImage)) {
               updates.currentEntry = null;
             }
-            if (item.type === 'profileCard' && (userData?.currentProfileCard === item.imageUrl || userData?.currentProfileCard === item.videoUrl)) {
+            if (item.type === 'profileCard' && userData?.currentProfileCard && (userData.currentProfileCard === item.imageUrl || userData.currentProfileCard === item.videoUrl)) {
               updates.currentProfileCard = null;
             }
-            if (item.type === 'chatBubble' && userData?.currentChatBubble === item.imageUrl) {
+            if (item.type === 'chatBubble' && userData?.currentChatBubble && userData.currentChatBubble === item.imageUrl) {
               updates.currentChatBubble = null;
               updates.currentChatBubbleConfig = null;
             }

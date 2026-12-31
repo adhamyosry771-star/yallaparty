@@ -50,57 +50,98 @@ const AgencyRow: React.FC<AgencyRowProps> = ({ agency, onToggle, onRecharge, onW
   };
 
   return (
-    <div className="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <img src={agency.animatedAvatar || agency.photoURL || "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%231a0b2e'/><circle cx='50' cy='35' r='20' fill='%23ffffff' fill-opacity='0.3'/><path d='M25 80c0-15 10-25 25-25s25 10 25 25' fill='%23ffffff' fill-opacity='0.3'/></svg>"} className="w-9 h-9 rounded-lg object-cover" alt="" />
-          <div>
-            <h4 className="text-white font-black text-[11px]">{agency.displayName}</h4>
-            <span className="text-[9px] text-white/30 font-bold">{t("رصيد الوكالة:", "Agency Balance:")} {(agency.agencyBalance || 0).toLocaleString('en-US')} <i className="fas fa-coins text-[8px] text-yellow-500"></i></span>
+    <div className="bg-white/[0.04] border border-white/10 rounded-2xl p-3 space-y-2.5">
+      {/* Agent Info & Revoke Row */}
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <img
+            src={agency.animatedAvatar || agency.photoURL || "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%231a0b2e'/><circle cx='50' cy='35' r='20' fill='%23ffffff' fill-opacity='0.3'/><path d='M25 80c0-15 10-25 25-25s25 10 25 25' fill='%23ffffff' fill-opacity='0.3'/></svg>"}
+            className="w-9 h-9 rounded-xl object-cover border border-white/10 shrink-0"
+            alt=""
+            decoding="async"
+          />
+          <div className="min-w-0 flex-1">
+            <h4 className="text-white font-black text-xs truncate leading-tight">
+              {agency.displayName}
+            </h4>
+            <div className="flex items-center gap-1 mt-0.5 text-[10px] font-bold text-white/55 truncate">
+              <i className="fas fa-coins text-[9px] text-yellow-400 shrink-0"></i>
+              <span className="truncate tabular-nums" dir="ltr">
+                {(agency.agencyBalance || 0).toLocaleString('en-US')}
+              </span>
+            </div>
           </div>
         </div>
-        {confirmToggle?.uid === agency.uid ? (
-          <div className="flex gap-2">
-            <button onClick={() => onToggle(agency.uid, true)} className="text-[9px] bg-red-500 text-white px-3 py-1 rounded-lg font-black">{t("نعم، سحب", "Yes, withdraw")}</button>
-            <button onClick={() => setConfirmToggle(null)} className="text-[9px] bg-white/10 text-white px-3 py-1 rounded-lg font-black">{t("تراجع", "Cancel")}</button>
-          </div>
-        ) : (
-          <button 
-            onClick={() => setConfirmToggle({ uid: agency.uid, status: true })} 
-            disabled={isProcessing}
-            className="text-[9px] text-red-400/50 hover:text-red-500 font-black px-2 py-1 disabled:opacity-30"
-          >
-            {t("سحب الوكالة", "Revoke Agency")}
-          </button>
-        )}
+
+        <div className="shrink-0">
+          {confirmToggle?.uid === agency.uid ? (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => onToggle(agency.uid, true)}
+                className="text-[10px] bg-red-500 hover:bg-red-600 text-white px-2.5 py-1.5 rounded-lg font-black whitespace-nowrap active:scale-95 transition-all"
+              >
+                {t("تأكيد", "Confirm")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmToggle(null)}
+                className="text-[10px] bg-white/10 hover:bg-white/15 text-white/85 px-2.5 py-1.5 rounded-lg font-black whitespace-nowrap active:scale-95 transition-all"
+              >
+                {t("تراجع", "Cancel")}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmToggle({ uid: agency.uid, status: true })}
+              disabled={isProcessing}
+              className="text-[10px] text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 font-black px-2.5 py-1.5 rounded-lg whitespace-nowrap active:scale-95 transition-all disabled:opacity-30"
+            >
+              {t("سحب الوكالة", "Revoke")}
+            </button>
+          )}
+        </div>
       </div>
-      
-      <div className="flex items-center gap-2">
-        <input 
-          type="number" 
-          value={localAmount}
-          placeholder={t("المبلغ...", "Amount...")} 
-          className="flex-1 bg-black/20 border border-white/5 rounded-lg py-2 px-3 text-[10px] text-white outline-none focus:border-indigo-500/30 font-bold"
-          onChange={(e) => setLocalAmount(e.target.value)}
-        />
-        <div className="flex gap-1">
-          <button 
-            onClick={() => handleAction('charge')}
-            disabled={isProcessing || (loading && actionType === 'withdraw') || !localAmount}
-            className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-3 rounded-lg text-[9px] font-black active:scale-95 transition-all disabled:opacity-50 flex items-center gap-1 h-8 whitespace-nowrap"
-          >
-            {loading && actionType === 'charge' ? <i className="fas fa-spinner animate-spin"></i> : <i className="fas fa-plus"></i>}
-            {t("شحن", "Recharge")}
-          </button>
-          <button 
-            onClick={() => handleAction('withdraw')}
-            disabled={isProcessing || (loading && actionType === 'charge') || !localAmount}
-            className="bg-red-500/20 text-red-400 border border-red-500/30 px-3 rounded-lg text-[9px] font-black active:scale-95 transition-all disabled:opacity-50 flex items-center gap-1 h-8 whitespace-nowrap"
-          >
-            {loading && actionType === 'withdraw' ? <i className="fas fa-spinner animate-spin"></i> : <i className="fas fa-minus"></i>}
-            {t("سحب رصيد", "Withdraw")}
-          </button>
-        </div>
+
+      {/* Amount Input */}
+      <input
+        type="number"
+        inputMode="numeric"
+        value={localAmount}
+        placeholder={t("ادخل المبلغ...", "Enter amount...")}
+        className="w-full h-9 bg-black/30 border border-white/10 rounded-xl px-3 text-[11px] text-white placeholder:text-white/30 outline-none focus:border-indigo-400/50 font-bold transition-colors"
+        onChange={(e) => setLocalAmount(e.target.value)}
+      />
+
+      {/* Action Buttons Grid (Never overlaps) */}
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => handleAction('charge')}
+          disabled={isProcessing || (loading && actionType === 'withdraw') || !localAmount}
+          className="h-8 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 rounded-xl text-[10.5px] font-black active:scale-95 transition-all disabled:opacity-40 flex items-center justify-center gap-1.5 whitespace-nowrap"
+        >
+          {loading && actionType === 'charge' ? (
+            <i className="fas fa-spinner animate-spin text-[10px]"></i>
+          ) : (
+            <i className="fas fa-plus text-[9px]"></i>
+          )}
+          <span>{t("شحن", "Recharge")}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => handleAction('withdraw')}
+          disabled={isProcessing || (loading && actionType === 'charge') || !localAmount}
+          className="h-8 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 rounded-xl text-[10.5px] font-black active:scale-95 transition-all disabled:opacity-40 flex items-center justify-center gap-1.5 whitespace-nowrap"
+        >
+          {loading && actionType === 'withdraw' ? (
+            <i className="fas fa-spinner animate-spin text-[10px]"></i>
+          ) : (
+            <i className="fas fa-minus text-[9px]"></i>
+          )}
+          <span>{t("سحب رصيد", "Withdraw")}</span>
+        </button>
       </div>
     </div>
   );
@@ -277,87 +318,125 @@ export const AgencyManagementModal: React.FC<AgencyManagementModalProps> = ({ is
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[600] bg-black/80 backdrop-blur-md flex items-center justify-center p-4" dir={currentLang === 'ar' ? 'rtl' : 'ltr'}>
-      <div className="bg-[#1a0b2e] w-full max-w-2xl h-[80vh] rounded-[2.5rem] border border-white/10 flex flex-col overflow-hidden shadow-2xl animate-in zoom-in duration-300">
-        
-        {/* Header */}
-        <div className="p-4 border-b border-white/5 flex justify-between items-center bg-white/5">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-indigo-500/20 flex items-center justify-center text-indigo-400">
-              <i className="fas fa-building-shield text-base"></i>
+    <div
+      className="fixed inset-0 z-[600] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3"
+      dir={currentLang === 'ar' ? 'rtl' : 'ltr'}
+      onClick={onClose}
+    >
+      <div
+        className="bg-[#1a0b2e] w-full max-w-[400px] max-h-[82vh] rounded-3xl border border-white/10 flex flex-col overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Compact Header */}
+        <div className="px-4 py-3 border-b border-white/10 flex justify-between items-center bg-white/[0.03] shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-indigo-500/20 border border-indigo-400/20 flex items-center justify-center text-indigo-300 shrink-0">
+              <i className="fas fa-building-shield text-sm"></i>
             </div>
-            <h3 className="text-base font-black text-white">{t("إدارة الوكالات", "Agency Management")}</h3>
+            <h3 className="text-sm font-black text-white truncate">
+              {t("إدارة الوكالات", "Agency Management")}
+            </h3>
           </div>
-          <button onClick={onClose} className="w-9 h-9 rounded-full bg-white/5 text-white flex items-center justify-center border border-white/10 active:scale-90 transition-transform">
-            <i className="fas fa-times text-sm"></i>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 text-white/80 flex items-center justify-center border border-white/10 active:scale-90 transition-all shrink-0"
+          >
+            <i className="fas fa-times text-xs"></i>
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-6 scrollbar-hide">
-          
-          {/* Search Section */}
-          <div className="space-y-3">
-            <label className="text-[9px] font-black text-indigo-400 uppercase tracking-widest mr-2">{t("إضافة وكيل جديد", "Add New Agency Agent")}</label>
-            <div className="flex gap-2">
-              <input 
-                type="text" 
-                value={searchId} 
+        {/* Scrollable Body */}
+        <div className="flex-1 overflow-y-auto p-3.5 space-y-4 scrollbar-hide">
+          {/* Add New Agency Section */}
+          <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-3 space-y-2.5">
+            <label className="text-[10px] font-black text-indigo-300 flex items-center gap-1.5">
+              <i className="fas fa-user-plus text-[9px]"></i>
+              {t("إضافة وكيل جديد", "Add New Agency Agent")}
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={searchId}
                 onChange={e => {
                   setSearchId(e.target.value);
                   if (!e.target.value.trim()) setFoundUser(null);
-                }} 
-                placeholder={t("ادخل ID المستخدم...", "Enter User ID...")} 
-                className="flex-1 bg-white/5 border border-white/10 rounded-xl py-3 px-5 text-xs text-white outline-none focus:border-indigo-500/50 transition-all font-bold"
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleSearch();
+                }}
+                placeholder={t("ادخل ID المستخدم...", "Enter User ID...")}
+                className="flex-1 min-w-0 h-9 bg-black/30 border border-white/10 rounded-xl px-3 text-[11px] text-white placeholder:text-white/30 outline-none focus:border-indigo-400/50 transition-colors font-bold"
               />
-              <button 
-                onClick={handleSearch} 
-                disabled={searching}
-                className="bg-indigo-600 px-6 rounded-xl text-white font-black text-xs active:scale-95 transition-all disabled:opacity-50"
+              <button
+                type="button"
+                onClick={handleSearch}
+                disabled={searching || !searchId.trim()}
+                className="h-9 px-4 shrink-0 bg-indigo-600 hover:bg-indigo-500 rounded-xl text-white font-black text-[11px] active:scale-95 transition-all disabled:opacity-40 whitespace-nowrap"
               >
                 {searching ? <i className="fas fa-spinner animate-spin"></i> : t("بحث", "Search")}
               </button>
             </div>
 
             {foundUser && (
-              <div className="bg-white/5 border border-white/10 rounded-2xl p-4 flex items-center justify-between animate-in slide-in-from-top duration-300">
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-lg overflow-hidden border border-white/10 flex-shrink-0 bg-black/10">
+              <div className="bg-black/25 border border-white/10 rounded-xl p-2.5 space-y-2.5 animate-in fade-in duration-200">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl overflow-hidden border border-white/10 shrink-0 bg-black/20">
                     {foundUser.animatedAvatar ? (
                       isVideoUrl(foundUser.animatedAvatar) ? (
                         <video src={foundUser.animatedAvatar} autoPlay loop muted playsInline className="w-full h-full object-cover" />
                       ) : (
-                        <img src={foundUser.animatedAvatar} className="w-full h-full object-cover" alt="" />
+                        <img src={foundUser.animatedAvatar} className="w-full h-full object-cover" alt="" decoding="async" />
                       )
                     ) : (
-                      <img src={foundUser.photoURL || "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%231a0b2e'/><circle cx='50' cy='35' r='20' fill='%23ffffff' fill-opacity='0.3'/><path d='M25 80c0-15 10-25 25-25s25 10 25 25' fill='%23ffffff' fill-opacity='0.3'/></svg>"} className="w-full h-full object-cover" alt="" />
+                      <img
+                        src={foundUser.photoURL || "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%231a0b2e'/><circle cx='50' cy='35' r='20' fill='%23ffffff' fill-opacity='0.3'/><path d='M25 80c0-15 10-25 25-25s25 10 25 25' fill='%23ffffff' fill-opacity='0.3'/></svg>"}
+                        className="w-full h-full object-cover"
+                        alt=""
+                        decoding="async"
+                      />
                     )}
                   </div>
-                  <div>
-                    <h4 className="text-white font-black text-xs">{foundUser.displayName}</h4>
-                    <p className="text-[9px] text-white/40 font-bold">ID: {foundUser.customId}</p>
+                  <div className="min-w-0 flex-1">
+                    <h4 className="text-white font-black text-xs truncate leading-tight">
+                      {foundUser.displayName}
+                    </h4>
+                    <p className="text-[10px] text-white/45 font-bold mt-0.5 truncate" dir="ltr">
+                      ID: {foundUser.customId}
+                    </p>
                   </div>
                 </div>
+
                 {confirmToggle?.uid === foundUser.uid ? (
-                  <div className="flex gap-2">
-                    <button 
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
                       onClick={() => toggleAgency(foundUser.uid, foundUser.isAgency)}
                       disabled={isProcessing}
-                      className="bg-green-500 text-white px-4 py-2 rounded-xl text-[10px] font-black"
+                      className="h-8 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-[10.5px] font-black active:scale-95 transition-all disabled:opacity-50"
                     >
                       {isProcessing ? <i className="fas fa-spinner animate-spin"></i> : t("تأكيد", "Confirm")}
                     </button>
-                    <button 
+                    <button
+                      type="button"
                       onClick={() => setConfirmToggle(null)}
-                      className="bg-white/10 text-white px-4 py-2 rounded-xl text-[10px] font-black"
+                      className="h-8 bg-white/10 hover:bg-white/15 text-white rounded-xl text-[10.5px] font-black active:scale-95 transition-all"
                     >
                       {t("إلغاء", "Cancel")}
                     </button>
                   </div>
                 ) : (
-                  <button 
+                  <button
+                    type="button"
                     onClick={() => setConfirmToggle({ uid: foundUser.uid, status: foundUser.isAgency })}
                     disabled={isProcessing}
-                    className={`px-6 py-3 rounded-xl text-[10px] font-black transition-all ${isProcessing ? 'opacity-50 grayscale' : ''} ${foundUser.isAgency ? 'bg-red-500/10 text-red-500 border border-red-500/20' : 'bg-green-500 text-white'}`}
+                    className={`w-full h-8 rounded-xl text-[10.5px] font-black active:scale-95 transition-all ${
+                      isProcessing ? 'opacity-50 grayscale' : ''
+                    } ${
+                      foundUser.isAgency
+                        ? 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30'
+                        : 'bg-emerald-500 hover:bg-emerald-600 text-white'
+                    }`}
                   >
                     {foundUser.isAgency ? t("سحب الوكالة", "Revoke Agency") : t("تعيين كوكيل", "Appoint Agent")}
                   </button>
@@ -366,30 +445,38 @@ export const AgencyManagementModal: React.FC<AgencyManagementModalProps> = ({ is
             )}
           </div>
 
-          {/* Agencies List */}
-          <div className="space-y-4">
-            <h4 className="text-[9px] font-black text-indigo-400 uppercase tracking-widest mr-2">{t("الوكلاء الحاليين", "Current Agency Agents")} ({agencies.length})</h4>
-            <div className="grid gap-2">
+          {/* Current Agencies List */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between px-1">
+              <h4 className="text-[10.5px] font-black text-indigo-300">
+                {t("الوكلاء الحاليين", "Current Agency Agents")}
+              </h4>
+              <span className="text-[10px] font-black text-indigo-200 bg-indigo-500/20 border border-indigo-400/20 px-2 py-0.5 rounded-full tabular-nums">
+                {agencies.length}
+              </span>
+            </div>
+
+            <div className="space-y-2.5">
               {agencies.length === 0 ? (
-                <div className="text-center py-10 text-white/20 text-xs font-bold bg-white/5 rounded-2xl border border-white/5 border-dashed">
+                <div className="text-center py-8 text-white/30 text-[11px] font-bold bg-white/[0.03] rounded-2xl border border-white/10 border-dashed">
                   {t("لا يوجد وكلاء حاليين", "No current agency agents")}
                 </div>
-              ) : agencies.map((agency) => (
-                <AgencyRow 
-                  key={agency.uid}
-                  agency={agency}
-                  onToggle={toggleAgency}
-                  onRecharge={addBalance}
-                  onWithdraw={withdrawBalance}
-                  isProcessing={isProcessing}
-                  confirmToggle={confirmToggle}
-                  setConfirmToggle={setConfirmToggle}
-                />
-              ))}
+              ) : (
+                agencies.map((agency) => (
+                  <AgencyRow
+                    key={agency.uid}
+                    agency={agency}
+                    onToggle={toggleAgency}
+                    onRecharge={addBalance}
+                    onWithdraw={withdrawBalance}
+                    isProcessing={isProcessing}
+                    confirmToggle={confirmToggle}
+                    setConfirmToggle={setConfirmToggle}
+                  />
+                ))
+              )}
             </div>
           </div>
-
-
         </div>
       </div>
     </div>
